@@ -86,3 +86,108 @@ test("pagination iterator follows x-next-cursor", async () => {
   assert.deepEqual(ids, ["a", "b"]);
   assert.match(f.calls[1].url, /cursor=c1/);
 });
+
+function sent(f, i = 0) {
+  const c = f.calls[i];
+  return { method: c.init.method, path: c.url.replace("http://gw", ""), body: c.init.body === undefined ? undefined : JSON.parse(c.init.body), headers: c.init.headers };
+}
+
+test("plan methods use the plan paths and bodies", async () => {
+  const { gw, f } = client([
+    { status: 201, body: { id: 1 } },
+    { status: 200, body: { id: 1 } },
+    { status: 200, body: { id: 1 } },
+  ]);
+  await gw.createPlan({ name: "Pro", amount: 1500, currency: "EUR", interval: "month" }, { idempotencyKey: "k1" });
+  await gw.getPlan(1);
+  await gw.archivePlan(1);
+  assert.deepEqual([sent(f, 0).method, sent(f, 0).path], ["POST", "/v1/plans"]);
+  assert.deepEqual(sent(f, 0).body, { name: "Pro", amount: 1500, currency: "EUR", interval: "month" });
+  assert.equal(sent(f, 0).headers["idempotency-key"], "k1");
+  assert.deepEqual([sent(f, 1).method, sent(f, 1).path], ["GET", "/v1/plans/1"]);
+  assert.deepEqual([sent(f, 2).method, sent(f, 2).path], ["POST", "/v1/plans/1/archive"]);
+});
+
+test("create calls get a generated idempotency key", async () => {
+  const { gw, f } = client([
+    { status: 201, body: { id: 1 } },
+    { status: 201, body: { id: 1 } },
+  ]);
+  await gw.createPlan({ name: "P", amount: 1, currency: "EUR" });
+  await gw.createSubscription({ customer_ref: "c", plan_id: 1 });
+  assert.ok(sent(f, 0).headers["idempotency-key"]);
+  assert.ok(sent(f, 1).headers["idempotency-key"]);
+});
+
+test("subscription methods use the subscription paths and bodies", async () => {
+  const { gw, f } = client([1, 2, 3, 4, 5, 6].map(() => ({ status: 200, body: { id: 7 } })));
+  await gw.createSubscription({ customer_ref: "c", plan_id: 1, saved_method_id: 2 });
+  await gw.getSubscription(7);
+  await gw.pauseSubscription(7);
+  await gw.resumeSubscription(7);
+  await gw.cancelSubscription(7, { at_period_end: true });
+  await gw.changePlan(7, { plan_id: 2, proration: "prorate" });
+  const calls = [0, 1, 2, 3, 4, 5].map((i) => sent(f, i));
+  assert.deepEqual(
+    calls.map((c) => [c.method, c.path]),
+    [
+      ["POST", "/v1/subscriptions"],
+      ["GET", "/v1/subscriptions/7"],
+      ["POST", "/v1/subscriptions/7/pause"],
+      ["POST", "/v1/subscriptions/7/resume"],
+      ["POST", "/v1/subscriptions/7/cancel"],
+      ["POST", "/v1/subscriptions/7/change-plan"],
+    ],
+  );
+  assert.deepEqual(calls[0].body, { customer_ref: "c", plan_id: 1, saved_method_id: 2 });
+  assert.deepEqual(calls[4].body, { at_period_end: true });
+  assert.deepEqual(calls[5].body, { plan_id: 2, proration: "prorate" });
+});
+
+test("listSubscriptions filters and follows the cursor, listPlans pages", async () => {
+  const { gw, f } = client([
+    { status: 200, body: [{ id: 1 }], headers: { "x-next-cursor": "c1" } },
+    { status: 200, body: [{ id: 2 }] },
+    { status: 200, body: [{ id: 3 }] },
+  ]);
+  const ids = [];
+  for await (const s of gw.listSubscriptions({ customer_ref: "c", status: "active", limit: 1 })) ids.push(s.id);
+  assert.deepEqual(ids, [1, 2]);
+  assert.match(f.calls[0].url, /\/v1\/subscriptions\?customer_ref=c&status=active&limit=1$/);
+  assert.match(f.calls[1].url, /cursor=c1/);
+  for await (const p of gw.listPlans()) ids.push(p.id);
+  assert.match(f.calls[2].url, /\/v1\/plans$/);
+});
+
+test("project, rates and saved method import use their paths", async () => {
+  const { gw, f } = client([
+    { status: 200, body: { id: 1, name: "n", customer_receipts: true } },
+    { status: 200, body: { btc: { EUR: 1 } } },
+    { status: 200, body: { id: 9 } },
+  ]);
+  assert.equal((await gw.getProject()).name, "n");
+  assert.deepEqual((await gw.rates()).btc, { EUR: 1 });
+  await gw.importSavedMethod({ customer_ref: "c", provider_id: 3, external_customer_id: "cus", external_id: "pm" });
+  assert.equal(sent(f, 0).path, "/v1/project");
+  assert.equal(sent(f, 1).path, "/v1/rates");
+  assert.deepEqual([sent(f, 2).method, sent(f, 2).path], ["POST", "/v1/saved-methods"]);
+  assert.deepEqual(sent(f, 2).body, { customer_ref: "c", provider_id: 3, external_customer_id: "cus", external_id: "pm" });
+});
+
+test("a missing plan surfaces as GatewayError 404", async () => {
+  const { gw } = client([{ status: 404, body: { error: "not found" } }]);
+  await assert.rejects(gw.getPlan(99), (e) => e instanceof GatewayError && e.status === 404);
+});
+
+test("createPayment sends typed line items without an amount", async () => {
+  const { gw, f } = client([{ status: 201, body: { id: "p" } }]);
+  await gw.createPayment({ currency: "EUR", line_items: [{ name: "a", unit_amount: 100, quantity: 2 }, { name: "b", unit_amount: 50 }] });
+  assert.deepEqual(sent(f).body, { currency: "EUR", line_items: [{ name: "a", unit_amount: 100, quantity: 2 }, { name: "b", unit_amount: 50 }] });
+});
+
+test("webhook event types cover billing, deposits and withdrawals", async () => {
+  const { WEBHOOK_EVENT_TYPES } = await import("../dist/esm/index.js");
+  for (const t of ["subscription.created", "subscription.cancelled", "invoice.paid", "invoice.payment_required", "attempt.received", "withdrawal.completed"]) {
+    assert.ok(WEBHOOK_EVENT_TYPES.includes(t), t);
+  }
+});

@@ -23,7 +23,33 @@ for p in gw.list_payments(status="paid", limit=50):
 
 Amounts are integer minor units. `create_payment` and `charge_saved_method` always send an `Idempotency-Key`, generated when you do not pass one and reused across retries.
 
-Saved methods: `list_saved_methods()`, `delete_saved_method(id)`, `charge_saved_method(id, ...)`.
+Saved methods: `list_saved_methods()`, `import_saved_method(...)`, `delete_saved_method(id)`, `charge_saved_method(id, ...)`.
+
+Line items: pass `line_items` instead of `amount` and the server computes the total. `LineItemInput` is a `TypedDict` for the item shape.
+
+```python
+gw.create_payment(currency="EUR", line_items=[
+    {"name": "Widget", "unit_amount": 700, "quantity": 2},
+    {"name": "Setup", "unit_amount": 300},
+])
+```
+
+## Plans and subscriptions
+
+```python
+plan = gw.create_plan(name="Pro", amount=1500, currency="EUR", interval="month")
+sub = gw.create_subscription(customer_ref="cus-1", plan_id=plan["id"], saved_method_id=9)
+
+gw.pause_subscription(sub["id"])
+gw.resume_subscription(sub["id"])
+gw.change_plan(sub["id"], other_plan["id"], proration="prorate")
+gw.cancel_subscription(sub["id"], at_period_end=True)
+
+for s in gw.list_subscriptions(customer_ref="cus-1"):
+    print(s["status"])
+```
+
+`create_plan` and `create_subscription` send an `Idempotency-Key`. Also `get_plan`, `list_plans`, `archive_plan`, `get_subscription`, `get_project()` and `rates()`. `WEBHOOK_EVENT_TYPES` lists every event type the gateway sends, including `subscription.*`, `invoice.*`, `attempt.received` and `withdrawal.*`.
 
 To use httpx: `pip install "payment-gateway-client[httpx]"` and `Gateway(url, key, transport=httpx_transport)`.
 

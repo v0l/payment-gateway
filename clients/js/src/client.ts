@@ -68,11 +68,22 @@ export interface Payment {
   [key: string]: unknown;
 }
 
+export interface LineItemInput {
+  name: string;
+  description?: string;
+  quantity?: number;
+  unit_amount: number;
+  tax_rate?: number;
+  tax_amount?: number;
+  sku?: string;
+}
+
 export interface CreatePaymentInput {
   reference?: string;
-  amount: number;
+  amount?: number;
   currency: string;
   tax?: number;
+  line_items?: LineItemInput[];
   expires_in?: number;
   description?: string;
   customer_ref?: string;
@@ -106,6 +117,144 @@ export interface SavedMethod {
   exp_month: number | null;
   exp_year: number | null;
 }
+
+export interface ImportSavedMethodInput {
+  customer_ref: string;
+  provider_id: number;
+  external_customer_id: string;
+  external_id: string;
+  brand?: string;
+  last4?: string;
+  exp_month?: number;
+  exp_year?: number;
+}
+
+export type PlanInterval = "day" | "week" | "month" | "year";
+
+export interface CreatePlanInput {
+  name: string;
+  description?: string;
+  amount: number;
+  currency: string;
+  interval?: PlanInterval;
+  interval_count?: number;
+  trial_days?: number;
+  grace_days?: number;
+}
+
+export interface Plan {
+  id: number;
+  name: string;
+  description: string | null;
+  amount: number;
+  currency: string;
+  interval: PlanInterval;
+  interval_count: number;
+  trial_days: number;
+  grace_days: number;
+  active: boolean;
+  created: string;
+}
+
+export interface CreateSubscriptionInput {
+  customer_ref: string;
+  plan_id: number;
+  saved_method_id?: number;
+}
+
+export interface ChangePlanInput {
+  plan_id: number;
+  proration?: "none" | "prorate";
+}
+
+export interface SubscriptionPeriod {
+  index: number;
+  period_start: string;
+  period_end: string;
+  amount: number;
+  currency: string;
+  status: string;
+  failures: number;
+  payment_id: string | null;
+  paid_at: string | null;
+}
+
+export interface Subscription {
+  id: number;
+  customer_ref: string;
+  plan_id: number;
+  saved_method_id: number | null;
+  status: string;
+  current_period_start: string;
+  current_period_end: string;
+  trial_end: string | null;
+  next_charge: string | null;
+  cancel_at_period_end: boolean;
+  credit: number;
+  paused_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  created: string;
+  payment_id: string | null;
+  pay_url: string | null;
+  periods: SubscriptionPeriod[];
+}
+
+export interface ListSubscriptionsParams {
+  customer_ref?: string;
+  status?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  customer_receipts: boolean;
+  [key: string]: unknown;
+}
+
+export interface Rates {
+  btc: Record<string, any>;
+  [key: string]: unknown;
+}
+
+export const WEBHOOK_EVENT_TYPES = [
+  "payment.created",
+  "payment.attempt_created",
+  "payment.paid",
+  "payment.marked_paid",
+  "payment.cancelled",
+  "payment.expired",
+  "payment.late",
+  "payment.late_payment",
+  "payment.disputed",
+  "payment.dispute_closed",
+  "payment.note_added",
+  "attempt.failed",
+  "attempt.received",
+  "refund.requested",
+  "refund.completed",
+  "refund.failed",
+  "subscription.created",
+  "subscription.updated",
+  "subscription.paused",
+  "subscription.resumed",
+  "subscription.past_due",
+  "subscription.cancelled",
+  "invoice.paid",
+  "invoice.failed",
+  "invoice.payment_required",
+  "withdrawal.requested",
+  "withdrawal.approved",
+  "withdrawal.paid",
+  "withdrawal.completed",
+  "withdrawal.failed",
+  "withdrawal.rejected",
+  "withdrawal.cancelled",
+] as const;
+
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
 export interface ListPaymentsParams {
   status?: string;
@@ -334,6 +483,64 @@ export class Gateway {
 
   listSavedMethods(params: { customer_ref?: string; limit?: number } = {}): AsyncGenerator<SavedMethod, void, undefined> {
     return this.iterate("/v1/saved-methods", { ...params });
+  }
+
+  async importSavedMethod(input: ImportSavedMethodInput): Promise<SavedMethod> {
+    return (await this.send("POST", "/v1/saved-methods", input)).json;
+  }
+
+  async createPlan(input: CreatePlanInput, options: RequestOptions = {}): Promise<Plan> {
+    const key = options.idempotencyKey ?? newIdempotencyKey();
+    return (await this.send("POST", "/v1/plans", input, { ...options, idempotencyKey: key })).json;
+  }
+
+  async getPlan(id: number): Promise<Plan> {
+    return (await this.send("GET", `/v1/plans/${id}`, undefined)).json;
+  }
+
+  listPlans(params: { limit?: number; cursor?: string } = {}): AsyncGenerator<Plan, void, undefined> {
+    return this.iterate("/v1/plans", { ...params });
+  }
+
+  async archivePlan(id: number): Promise<Plan> {
+    return (await this.send("POST", `/v1/plans/${id}/archive`, {})).json;
+  }
+
+  async createSubscription(input: CreateSubscriptionInput, options: RequestOptions = {}): Promise<Subscription> {
+    const key = options.idempotencyKey ?? newIdempotencyKey();
+    return (await this.send("POST", "/v1/subscriptions", input, { ...options, idempotencyKey: key })).json;
+  }
+
+  async getSubscription(id: number): Promise<Subscription> {
+    return (await this.send("GET", `/v1/subscriptions/${id}`, undefined)).json;
+  }
+
+  listSubscriptions(params: ListSubscriptionsParams = {}): AsyncGenerator<Subscription, void, undefined> {
+    return this.iterate("/v1/subscriptions", { ...params });
+  }
+
+  async pauseSubscription(id: number): Promise<Subscription> {
+    return (await this.send("POST", `/v1/subscriptions/${id}/pause`, {})).json;
+  }
+
+  async resumeSubscription(id: number): Promise<Subscription> {
+    return (await this.send("POST", `/v1/subscriptions/${id}/resume`, {})).json;
+  }
+
+  async cancelSubscription(id: number, input: { at_period_end?: boolean } = {}): Promise<Subscription> {
+    return (await this.send("POST", `/v1/subscriptions/${id}/cancel`, input)).json;
+  }
+
+  async changePlan(id: number, input: ChangePlanInput): Promise<Subscription> {
+    return (await this.send("POST", `/v1/subscriptions/${id}/change-plan`, input)).json;
+  }
+
+  async getProject(): Promise<Project> {
+    return (await this.send("GET", "/v1/project", undefined)).json;
+  }
+
+  async rates(): Promise<Rates> {
+    return (await this.send("GET", "/v1/rates", undefined)).json;
   }
 
   async deleteSavedMethod(id: number): Promise<void> {

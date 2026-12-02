@@ -1,3 +1,4 @@
+use crate::billing::*;
 use crate::types::*;
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
@@ -340,6 +341,117 @@ impl Gateway {
             Some(idempotency_key),
         )
         .await
+    }
+
+    pub async fn create_plan(&self, input: &CreatePlan) -> Result<Plan, Error> {
+        self.create_plan_with_key(input, &new_idempotency_key())
+            .await
+    }
+
+    pub async fn create_plan_with_key(&self, input: &CreatePlan, key: &str) -> Result<Plan, Error> {
+        self.call(Method::POST, "/v1/plans", Some(input), Some(key))
+            .await
+    }
+
+    pub async fn get_plan(&self, id: u64) -> Result<Plan, Error> {
+        self.call(Method::GET, &format!("/v1/plans/{id}"), None::<&()>, None)
+            .await
+    }
+
+    pub fn list_plans(&self) -> Pager<Plan> {
+        Pager::new(self.clone(), "/v1/plans", vec![])
+    }
+
+    pub async fn archive_plan(&self, id: u64) -> Result<Plan, Error> {
+        self.call(
+            Method::POST,
+            &format!("/v1/plans/{id}/archive"),
+            Some(&serde_json::json!({})),
+            None,
+        )
+        .await
+    }
+
+    pub async fn create_subscription(
+        &self,
+        input: &CreateSubscription,
+    ) -> Result<Subscription, Error> {
+        self.create_subscription_with_key(input, &new_idempotency_key())
+            .await
+    }
+
+    pub async fn create_subscription_with_key(
+        &self,
+        input: &CreateSubscription,
+        key: &str,
+    ) -> Result<Subscription, Error> {
+        self.call(Method::POST, "/v1/subscriptions", Some(input), Some(key))
+            .await
+    }
+
+    pub async fn get_subscription(&self, id: u64) -> Result<Subscription, Error> {
+        self.call(
+            Method::GET,
+            &format!("/v1/subscriptions/{id}"),
+            None::<&()>,
+            None,
+        )
+        .await
+    }
+
+    pub fn list_subscriptions(&self, filter: &ListSubscriptions) -> Pager<Subscription> {
+        Pager::new(self.clone(), "/v1/subscriptions", filter.query())
+    }
+
+    pub async fn pause_subscription(&self, id: u64) -> Result<Subscription, Error> {
+        self.subscription_action(id, "pause", &serde_json::json!({}))
+            .await
+    }
+
+    pub async fn resume_subscription(&self, id: u64) -> Result<Subscription, Error> {
+        self.subscription_action(id, "resume", &serde_json::json!({}))
+            .await
+    }
+
+    pub async fn cancel_subscription(
+        &self,
+        id: u64,
+        at_period_end: bool,
+    ) -> Result<Subscription, Error> {
+        let body = if at_period_end {
+            serde_json::json!({"at_period_end": true})
+        } else {
+            serde_json::json!({})
+        };
+        self.subscription_action(id, "cancel", &body).await
+    }
+
+    pub async fn change_plan(&self, id: u64, input: &ChangePlan) -> Result<Subscription, Error> {
+        self.subscription_action(id, "change-plan", input).await
+    }
+
+    async fn subscription_action(
+        &self,
+        id: u64,
+        action: &str,
+        body: &impl Serialize,
+    ) -> Result<Subscription, Error> {
+        self.call(
+            Method::POST,
+            &format!("/v1/subscriptions/{id}/{action}"),
+            Some(body),
+            None,
+        )
+        .await
+    }
+
+    pub async fn get_project(&self) -> Result<Project, Error> {
+        self.call(Method::GET, "/v1/project", None::<&()>, None)
+            .await
+    }
+
+    pub async fn rates(&self) -> Result<Value, Error> {
+        self.call(Method::GET, "/v1/rates", None::<&()>, None).await
     }
 
     pub fn list_payments(&self, filter: &ListPayments) -> Pager<Payment> {

@@ -162,7 +162,7 @@ async fn conformance() {
 
     let listed = gw
         .list_payments(&ListPayments {
-            reference: Some(reference),
+            reference: Some(reference.clone()),
             limit: Some(1),
             ..Default::default()
         })
@@ -182,4 +182,137 @@ async fn conformance() {
         .unwrap_err();
     assert!(matches!(rejected, Error::Api { status: 400, .. }));
     assert!(gw.list_withdrawals().collect().await.unwrap().is_empty());
+
+    let customer = format!("cust-{reference}");
+    let card = ImportSavedMethod {
+        customer_ref: customer.clone(),
+        provider_id: var("GATEWAY_CARD_PROVIDER_ID").parse().unwrap(),
+        external_customer_id: format!("cus_{reference}"),
+        external_id: format!("pm_{reference}"),
+        brand: Some("visa".into()),
+        last4: Some("4242".into()),
+        ..Default::default()
+    };
+    let saved = gw.import_saved_method(&card).await.unwrap();
+    assert_eq!(gw.import_saved_method(&card).await.unwrap().id, saved.id);
+    let rows = gw
+        .list_saved_methods(Some(&customer))
+        .collect()
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter().map(|m| m.id).collect::<Vec<_>>(),
+        vec![saved.id]
+    );
+
+    let itemised = gw
+        .create_payment(&CreatePayment {
+            currency: "EUR".into(),
+            line_items: Some(vec![
+                LineItemInput {
+                    quantity: Some(2),
+                    ..LineItemInput::new("Widget", 700)
+                },
+                LineItemInput::new("Setup", 300),
+            ]),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(itemised.amount, 1700);
+    assert_eq!(
+        gw.get_payment(&itemised.id).await.unwrap().line_items.len(),
+        2
+    );
+
+    let plan = gw
+        .create_plan(&CreatePlan::new(&format!("plan-{reference}"), 1500, "EUR").interval("month"))
+        .await
+        .unwrap();
+    let other_plan = gw
+        .create_plan(
+            &CreatePlan::new(&format!("plan-b-{reference}"), 2500, "EUR").interval("month"),
+        )
+        .await
+        .unwrap();
+    assert!(plan.active);
+    assert_eq!(gw.get_plan(plan.id).await.unwrap().name, plan.name);
+    let plan_ids: Vec<u64> = gw
+        .list_plans()
+        .collect()
+        .await
+        .unwrap()
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    assert!(plan_ids.contains(&plan.id) && plan_ids.contains(&other_plan.id));
+
+    let sub = gw
+        .create_subscription(&CreateSubscription::new(&customer, plan.id).saved_method(saved.id))
+        .await
+        .unwrap();
+    assert_eq!(sub.status, "active");
+    assert_eq!(
+        gw.pause_subscription(sub.id).await.unwrap().status,
+        "paused"
+    );
+    assert_eq!(
+        gw.resume_subscription(sub.id).await.unwrap().status,
+        "active"
+    );
+    assert_eq!(
+        gw.change_plan(sub.id, &ChangePlan::new(other_plan.id))
+            .await
+            .unwrap()
+            .plan_id,
+        other_plan.id
+    );
+    let second = gw
+        .create_subscription(&CreateSubscription::new(&customer, plan.id).saved_method(saved.id))
+        .await
+        .unwrap();
+    let mut listed: Vec<u64> = gw
+        .list_subscriptions(&ListSubscriptions {
+            customer_ref: Some(customer.clone()),
+            limit: Some(1),
+            ..Default::default()
+        })
+        .collect()
+        .await
+        .unwrap()
+        .iter()
+        .map(|s| s.id)
+        .collect();
+    listed.sort();
+    let mut expected = vec![sub.id, second.id];
+    expected.sort();
+    assert_eq!(listed, expected);
+    assert_eq!(
+        gw.cancel_subscription(sub.id, false).await.unwrap().status,
+        "cancelled"
+    );
+    assert!(
+        gw.cancel_subscription(second.id, true)
+            .await
+            .unwrap()
+            .cancel_at_period_end
+    );
+    assert!(!gw.archive_plan(other_plan.id).await.unwrap().active);
+
+    assert_eq!(gw.get_project().await.unwrap().id.to_string(), tenant);
+    assert!(gw.rates().await.unwrap().get("btc").is_some());
+
+    let other = Gateway::new(&url, &var("GATEWAY_OTHER_API_KEY"));
+    assert!(matches!(
+        other.get_plan(plan.id).await.unwrap_err(),
+        Error::Api { status: 404, .. }
+    ));
+    assert!(matches!(
+        other.get_subscription(sub.id).await.unwrap_err(),
+        Error::Api { status: 404, .. }
+    ));
+    assert!(matches!(
+        other.pause_subscription(second.id).await.unwrap_err(),
+        Error::Api { status: 404, .. }
+    ));
 }

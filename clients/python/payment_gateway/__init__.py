@@ -1,8 +1,10 @@
 from .client import (
     Gateway,
     GatewayError,
+    LineItemInput,
     NetworkError,
     VERSION,
+    WEBHOOK_EVENT_TYPES,
     httpx_transport,
     new_idempotency_key,
     urllib_transport,
