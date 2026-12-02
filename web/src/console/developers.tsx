@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { api, errText, useLoad, type Project } from './api';
 import { fmtDay, fmtWhen } from './format';
-import { confirmDialog, toast } from './dialogs';
+import { confirmDialog, confirmRotation, toast } from './dialogs';
 import { ProjectShell } from './shell';
 import { Chips, Empty, Msg, Pill, SecretBox, Section, Skeleton, Table, TextField, AreaField, useNote } from './ui';
 import { DeliveryDetail } from './deliveries';
@@ -314,8 +314,10 @@ function WebhooksBody(props: { pid: string; p: Project }) {
                         type="button"
                         disabled={!canWrite}
                         onClick={async () => {
+                          const rotation = await confirmRotation('Rotate the signing secret', 'signing secret');
+                          if (!rotation) return;
                           try {
-                            const r = await api<{ secret: string }>('POST', `${base}/rotate-secret`, {});
+                            const r = await api<{ secret: string }>('POST', `${base}/rotate-secret`, rotation);
                             epNode(<SecretBox title="New signing secret" value={r.secret} />);
                           } catch (x) {
                             epOut(errText(x), true);

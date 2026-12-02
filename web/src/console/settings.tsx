@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, errText, getSession, setSession, useLoad, type Me, type Project } from './api';
 import { fmtWhen } from './format';
-import { confirmDialog, toast } from './dialogs';
+import { confirmDialog, confirmRotation, toast } from './dialogs';
 import { go } from './nav';
 import { ProjectShell } from './shell';
 import { AreaField, Check, Msg, SecretBox, Section, SelectField, Skeleton, Table, TextField, useNote } from './ui';
@@ -482,7 +482,18 @@ function SettingsBody(props: { pid: string; p: Project }) {
         <div class="row">
           <button disabled={p.role === 'viewer'} onClick={() => rotate('Rotate the project API key', 'The old key stops working immediately.', 'Keep the old key', 'Rotate key', '/rotate-key', 'New API key', 'api_key')}>Rotate API key</button>
           {p.role === 'owner' ? (
-            <button onClick={() => rotate('Rotate the webhook signing secret', 'Update your receiver with the new secret straight away, or it will reject events.', 'Keep the old secret', 'Rotate secret', '/rotate-webhook-secret', 'New webhook secret', 'webhook_secret')}>
+            <button
+              onClick={async () => {
+                const r = await confirmRotation('Rotate the webhook signing secret', 'signing secret');
+                if (!r) return;
+                try {
+                  const x = await api<{ webhook_secret: string }>('POST', `/projects/${pid}/rotate-webhook-secret`, r);
+                  keyNode(<SecretBox title="New webhook secret" value={x.webhook_secret} />);
+                } catch (e) {
+                  keyOut(errText(e), true);
+                }
+              }}
+            >
               Rotate webhook signing secret
             </button>
           ) : null}

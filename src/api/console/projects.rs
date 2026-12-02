@@ -183,18 +183,23 @@ pub(super) async fn rotate_webhook_secret(
     State(s): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<u64>,
+    req: Option<Json<super::endpoints::RotateRequest>>,
 ) -> ApiResult<Value> {
     sess.project(&s, id, Role::Owner).await?;
+    let (minutes, overlap_until) = super::endpoints::overlap_window(&s, req)?;
     let secret = new_webhook_secret();
     let sealed = s.service.sealer.seal(secret.as_bytes())?;
     accounts::set_webhook_secret(s.pool(), id, &sealed).await?;
-    db::set_default_endpoint_secret(s.pool(), id, &sealed).await?;
+    db::set_default_endpoint_secret(s.pool(), id, &sealed, overlap_until).await?;
     sess.event(Action::WebhookSecretRotated)
         .tenant(id)
         .target("project", id)
+        .details(json!({"overlap_minutes": minutes}))
         .record(s.pool(), &Origin::from_headers(&headers))
         .await;
-    Ok(Json(json!({"webhook_secret": secret})))
+    Ok(Json(
+        json!({"webhook_secret": secret, "overlap_minutes": minutes, "previous_secret_expires": overlap_until}),
+    ))
 }
 
 #[derive(Serialize)]

@@ -6,6 +6,8 @@ pub struct EndpointRow {
     pub tenant_id: u64,
     pub url: String,
     pub secret: Vec<u8>,
+    pub previous_secret: Option<Vec<u8>>,
+    pub previous_secret_expires: Option<DateTime<Utc>>,
     pub description: Option<String>,
     pub events: Option<String>,
     pub enabled: bool,
@@ -13,8 +15,7 @@ pub struct EndpointRow {
     pub created: DateTime<Utc>,
 }
 
-const ENDPOINT_COLS: &str =
-    "id, tenant_id, url, secret, description, events, enabled, is_default, created";
+const ENDPOINT_COLS: &str = "id, tenant_id, url, secret, previous_secret, previous_secret_expires, description, events, enabled, is_default, created";
 
 pub async fn insert_endpoint(
     pool: &MySqlPool,
@@ -76,17 +77,34 @@ pub async fn set_default_endpoint_url(
     Ok(())
 }
 
+const ROTATE_SET: &str = "previous_secret = case when ? is null then null else secret end, previous_secret_expires = ?, secret = ?";
+
 pub async fn set_default_endpoint_secret(
     pool: &MySqlPool,
     tenant_id: u64,
     sealed: &[u8],
+    overlap_until: Option<DateTime<Utc>>,
 ) -> Result<()> {
-    sqlx::query("update webhook_endpoint set secret = ? where tenant_id = ? and is_default = 1")
-        .bind(sealed)
-        .bind(tenant_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(&format!(
+        "update webhook_endpoint set {ROTATE_SET} where tenant_id = ? and is_default = 1"
+    ))
+    .bind(overlap_until)
+    .bind(overlap_until)
+    .bind(sealed)
+    .bind(tenant_id)
+    .execute(pool)
+    .await?;
     Ok(())
+}
+
+pub async fn clear_expired_previous_secrets(pool: &MySqlPool, now: DateTime<Utc>) -> Result<u64> {
+    let r = sqlx::query(
+        "update webhook_endpoint set previous_secret = null, previous_secret_expires = null where previous_secret is not null and (previous_secret_expires is null or previous_secret_expires <= ?)",
+    )
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected())
 }
 
 pub async fn list_endpoints<'e, E: Executor<'e, Database = MySql>>(
@@ -144,13 +162,18 @@ pub async fn set_endpoint_secret(
     tenant_id: u64,
     id: u64,
     sealed: &[u8],
+    overlap_until: Option<DateTime<Utc>>,
 ) -> Result<bool> {
-    let r = sqlx::query("update webhook_endpoint set secret = ? where tenant_id = ? and id = ?")
-        .bind(sealed)
-        .bind(tenant_id)
-        .bind(id)
-        .execute(pool)
-        .await?;
+    let r = sqlx::query(&format!(
+        "update webhook_endpoint set {ROTATE_SET} where tenant_id = ? and id = ?"
+    ))
+    .bind(overlap_until)
+    .bind(overlap_until)
+    .bind(sealed)
+    .bind(tenant_id)
+    .bind(id)
+    .execute(pool)
+    .await?;
     Ok(r.rows_affected() > 0)
 }
 

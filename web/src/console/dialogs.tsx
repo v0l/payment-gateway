@@ -23,6 +23,26 @@ export function confirmDialog(o: ConfirmOptions): Promise<{ text: string } | nul
   return new Promise(resolve => setPending({ ...o, resolve }));
 }
 
+export async function confirmRotation(title: string, what: string): Promise<{ overlap_minutes: number } | null> {
+  const r = await confirmDialog({
+    title,
+    body: `The old ${what} keeps working for a while, and deliveries carry both signatures. Enter how many minutes it should keep working, from 0 to 1440. Leave it empty for 60. Enter 0 to stop the old ${what} at once.`,
+    keep: `Keep the old ${what}`,
+    confirm: 'Rotate',
+    danger: true,
+    input: 'Overlap in minutes',
+    inputType: 'text',
+  });
+  if (!r) return null;
+  const text = r.text.trim();
+  const minutes = text === '' ? 60 : Number(text);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+    pushToast('Overlap must be a whole number of minutes from 0 to 1440.');
+    return null;
+  }
+  return { overlap_minutes: minutes };
+}
+
 export function confirmChoice(title: string, body: string, safeLabel: string, dangerLabel: string, onConfirm: () => void): void {
   confirmDialog({ title, body, keep: safeLabel, confirm: dangerLabel, danger: true, muted: true }).then(r => {
     if (r) onConfirm();

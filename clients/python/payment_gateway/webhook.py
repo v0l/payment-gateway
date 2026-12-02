@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import json
 import time
-from typing import Any, Mapping, Optional, Union
+from typing import Any, Mapping, Optional, Sequence, Union
 
 SIGNATURE_HEADER = "x-gateway-signature"
 DEFAULT_TOLERANCE_SECONDS = 300
@@ -35,7 +35,7 @@ def _header(headers: Any, name: str) -> Optional[str]:
 def verify_webhook(
     raw_body: Union[str, bytes],
     headers: Any,
-    secret: str,
+    secret: Union[str, Sequence[str]],
     tolerance_seconds: int = DEFAULT_TOLERANCE_SECONDS,
     now: Optional[float] = None,
 ) -> dict:
@@ -52,11 +52,13 @@ def verify_webhook(
             signatures.append(value)
     if timestamp is None or not signatures:
         raise WebhookVerificationError("malformed_header", "malformed signature header")
-    expected = sign_webhook(raw_body, secret, timestamp)
+    secrets = [secret] if isinstance(secret, str) else list(secret)
     matched = False
-    for candidate in signatures:
-        if hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8")):
-            matched = True
+    for one in secrets:
+        expected = sign_webhook(raw_body, one, timestamp)
+        for candidate in signatures:
+            if hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8")):
+                matched = True
     if not matched:
         raise WebhookVerificationError("signature_mismatch", "signature does not match")
     current = time.time() if now is None else now

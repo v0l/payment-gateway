@@ -8,26 +8,37 @@
 }</code></pre>
 <p>Withdrawal events carry <code>data.withdrawal</code> instead of <code>data.payment</code>. Subscription events carry <code>data.subscription</code> and <code>data.payment</code>, which is null when there is no payment. See <a href="/guide/subscriptions">subscriptions</a>.</p>
 <h2 id="headers">Headers</h2>
-<ul><li><code>X-Gateway-Event-Id</code>: the event id. Deduplicate on it, deliveries are at least once.</li><li><code>X-Gateway-Signature</code>: <code>t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code> where <code>v1</code> is <code>HMAC-SHA256(secret, &quot;{t}.{body}&quot;)</code> over the raw request body.</li></ul>
+<ul><li><code>X-Gateway-Event-Id</code>: the event id. Deduplicate on it, deliveries are at least once.</li><li><code>X-Gateway-Signature</code>: <code>t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code> where <code>v1</code> is <code>HMAC-SHA256(secret, &quot;{t}.{body}&quot;)</code> over the raw request body. During a secret rotation overlap the header holds two <code>v1</code> values.</li></ul>
 <h2 id="events">Events</h2>
 <p><code>payment.paid</code>, <code>payment.expired</code>, <code>payment.cancelled</code>, <code>payment.late_payment</code>, <code>payment.disputed</code>, <code>payment.dispute_closed</code>, <code>attempt.failed</code>, <code>attempt.received</code>, <code>refund.completed</code>, <code>refund.failed</code>, <code>withdrawal.requested</code>, <code>withdrawal.completed</code>, <code>withdrawal.paid</code>, <code>withdrawal.failed</code>, <code>subscription.created</code>, <code>invoice.paid</code>, <code>invoice.failed</code>, <code>invoice.payment_required</code>, <code>subscription.past_due</code>, <code>subscription.cancelled</code>, <code>subscription.paused</code>, <code>subscription.resumed</code>, <code>subscription.updated</code>, <code>platform.invoice.created</code>, <code>platform.invoice.paid</code>, <code>platform.invoice.past_due</code>, <code>platform.invoice.waived</code>. <code>payment.disputed</code> fires when a card or PayPal dispute opens and <code>payment.dispute_closed</code> when it is decided. The payment carries <code>disputed</code> and <code>dispute_status</code> (<code>open</code>, <code>won</code> or <code>lost</code>). Ignore event types you do not know, new ones can be added.</p>
 <p><code>attempt.received</code> fires once per on-chain output when a deposit is first seen and not yet confirmed, for <code>onchain</code> and <code>fixedfloat</code> attempts. <code>data.detail</code> has <code>attempt_id</code>, <code>method</code>, <code>txid</code>, <code>reference</code> (<code>txid:vout</code>), and <code>amount</code> (msats seen). The payment stays pending. When the deposit confirms and covers the amount, <code>payment.paid</code> follows unchanged. A deposit that is already confirmed when first seen sends only <code>payment.paid</code>. A swap shows up here when its payout reaches your receiving address.</p>
 <h2 id="delivery-and-retries">Delivery and retries</h2>
 <p>Answer with any 2xx status to accept. Anything else, or a timeout, is retried with growing delays for three days, always with the same event id. After that the delivery is abandoned and an operator can replay it. You can also pull the same events from <code>GET /v1/events</code>, or poll <code>GET /v1/payments/{id}</code>.</p>
+<h2 id="rotating-a-secret">Rotating a secret</h2>
+<p>Rotating a signing secret in the console asks how many minutes the old secret should keep working, from 0 to 1440, with 60 as the default. During that window every delivery carries two signatures, signed with the new and the old secret:</p>
+<pre><code class="language-text">X-Gateway-Signature: t=1767225600,v1=&lt;new&gt;,v1=&lt;old&gt;</code></pre>
+<p>A receiver that still has only the old secret verifies the old signature, and one that already has the new secret verifies the new one, so queued retries and in flight events keep verifying while you deploy. After the window only the new signature is sent. A value of 0 replaces the secret at once. Rotating again inside the window drops the oldest secret. The previous secret is never shown again. The client libraries accept a single secret or a list of secrets, so during a rotation pass both.</p>
 <h2 id="verifying-a-signature">Verifying a signature</h2>
-<p>Verify against the raw body, not a re-serialised copy. Reject timestamps more than five minutes from now, and compare in constant time.</p>
+<p>Verify against the raw body, not a re-serialised copy. Reject timestamps more than five minutes from now, and compare in constant time. The header can hold more than one <code>v1</code> value, and a signature is valid when any of them matches any secret you hold.</p>
 <p>The JavaScript (<code>clients/js</code>), Rust (<code>clients/rust</code>) and Python (<code>clients/python</code>) client libraries in <code>clients/</code> ship a <code>verifyWebhook</code> helper, so you can use one of them instead of the samples below.</p>
 <h3 id="javascript-node">JavaScript (Node)</h3>
 <pre><code class="language-js">const crypto = require(&quot;node:crypto&quot;);
 
-function verify(secret, header, body, nowSeconds, toleranceSeconds = 300) {
-  const parts = Object.fromEntries(header.split(&quot;,&quot;).map((p) =&gt; p.split(&quot;=&quot;)));
-  const timestamp = Number(parts.t);
-  if (!Number.isFinite(timestamp) || !parts.v1) return false;
+function verify(secrets, header, body, nowSeconds, toleranceSeconds = 300) {
+  const list = Array.isArray(secrets) ? secrets : [secrets];
+  let timestamp = NaN;
+  const signatures = [];
+  for (const part of header.split(&quot;,&quot;)) {
+    const [key, value] = part.trim().split(&quot;=&quot;);
+    if (key === &quot;t&quot;) timestamp = Number(value);
+    if (key === &quot;v1&quot; &amp;&amp; value) signatures.push(Buffer.from(value, &quot;hex&quot;));
+  }
+  if (!Number.isFinite(timestamp) || signatures.length === 0) return false;
   if (Math.abs(nowSeconds - timestamp) &gt; toleranceSeconds) return false;
-  const expected = crypto.createHmac(&quot;sha256&quot;, secret).update(`${timestamp}.${body}`).digest();
-  const given = Buffer.from(parts.v1, &quot;hex&quot;);
-  return given.length === expected.length &amp;&amp; crypto.timingSafeEqual(given, expected);
+  return list.some((secret) =&gt; {
+    const expected = crypto.createHmac(&quot;sha256&quot;, secret).update(`${timestamp}.${body}`).digest();
+    return signatures.some((given) =&gt; given.length === expected.length &amp;&amp; crypto.timingSafeEqual(given, expected));
+  });
 }
 
 module.exports = { verify };</code></pre>
@@ -36,40 +47,55 @@ module.exports = { verify };</code></pre>
 import hmac
 
 
-def verify(secret, header, body, now_seconds, tolerance_seconds=300):
-    parts = dict(p.split(&quot;=&quot;, 1) for p in header.split(&quot;,&quot;) if &quot;=&quot; in p)
-    try:
-        timestamp = int(parts[&quot;t&quot;])
-        given = bytes.fromhex(parts[&quot;v1&quot;])
-    except (KeyError, ValueError):
+def verify(secrets, header, body, now_seconds, tolerance_seconds=300):
+    if isinstance(secrets, str):
+        secrets = [secrets]
+    timestamp = None
+    signatures = []
+    for part in header.split(&quot;,&quot;):
+        key, _, value = part.strip().partition(&quot;=&quot;)
+        if key == &quot;t&quot; and value.isdigit():
+            timestamp = int(value)
+        elif key == &quot;v1&quot;:
+            try:
+                signatures.append(bytes.fromhex(value))
+            except ValueError:
+                pass
+    if timestamp is None or not signatures:
         return False
     if abs(now_seconds - timestamp) &gt; tolerance_seconds:
         return False
     signed = f&quot;{timestamp}.{body}&quot;.encode()
-    expected = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
-    return hmac.compare_digest(given, expected)</code></pre>
+    for secret in secrets:
+        expected = hmac.new(secret.encode(), signed, hashlib.sha256).digest()
+        if any(hmac.compare_digest(given, expected) for given in signatures):
+            return True
+    return False</code></pre>
 <h3 id="rust">Rust</h3>
 <p>The Rust sample needs the <code>hmac</code>, <code>sha2</code> and <code>hex</code> crates.</p>
 <pre><code class="language-rust">use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
-pub fn verify_webhook(secret: &amp;str, header: &amp;str, body: &amp;str, now: i64, tolerance: i64) -&gt; bool {
+pub fn verify_webhook(secrets: &amp;[&amp;str], header: &amp;str, body: &amp;str, now: i64, tolerance: i64) -&gt; bool {
     let mut timestamp = None;
-    let mut signature = None;
+    let mut signatures = Vec::new();
     for part in header.split(',') {
-        match part.split_once('=') {
+        match part.trim().split_once('=') {
             Some((&quot;t&quot;, v)) =&gt; timestamp = v.parse::&lt;i64&gt;().ok(),
-            Some((&quot;v1&quot;, v)) =&gt; signature = hex::decode(v).ok(),
+            Some((&quot;v1&quot;, v)) =&gt; signatures.extend(hex::decode(v).ok()),
             _ =&gt; {}
         }
     }
-    let (Some(timestamp), Some(signature)) = (timestamp, signature) else {
+    let Some(timestamp) = timestamp else {
         return false;
     };
-    if (now - timestamp).abs() &gt; tolerance {
+    if signatures.is_empty() || (now - timestamp).abs() &gt; tolerance {
         return false;
     }
-    let mut mac = Hmac::&lt;Sha256&gt;::new_from_slice(secret.as_bytes()).expect(&quot;hmac accepts any key length&quot;);
-    mac.update(format!(&quot;{timestamp}.{body}&quot;).as_bytes());
-    mac.verify_slice(&amp;signature).is_ok()
+    secrets.iter().any(|secret| {
+        let mut mac = Hmac::&lt;Sha256&gt;::new_from_slice(secret.as_bytes()).expect(&quot;hmac accepts any key length&quot;);
+        mac.update(format!(&quot;{timestamp}.{body}&quot;).as_bytes());
+        let expected = mac.finalize().into_bytes();
+        signatures.iter().any(|given| given.as_slice() == expected.as_slice())
+    })
 }</code></pre></article></main></div><footer><div class="foot-in"><span>Payment Gateway</span><nav aria-label="Legal"><ul><li><a href="/legal/terms">Terms</a></li><li><a href="/legal/privacy">Privacy</a></li><li><a href="/legal/acceptable-use">Acceptable use</a></li><li><a href="/legal/custody">Custodial and non-custodial</a></li></ul></nav></div></footer></body></html>

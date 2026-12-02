@@ -16,7 +16,7 @@ Withdrawal events carry `data.withdrawal` instead of `data.payment`. Subscriptio
 ## Headers
 
 - `X-Gateway-Event-Id`: the event id. Deduplicate on it, deliveries are at least once.
-- `X-Gateway-Signature`: `t=<unix seconds>,v1=<hex>` where `v1` is `HMAC-SHA256(secret, "{t}.{body}")` over the raw request body.
+- `X-Gateway-Signature`: `t=<unix seconds>,v1=<hex>` where `v1` is `HMAC-SHA256(secret, "{t}.{body}")` over the raw request body. During a secret rotation overlap the header holds two `v1` values.
 
 ## Events
 
@@ -28,9 +28,19 @@ Withdrawal events carry `data.withdrawal` instead of `data.payment`. Subscriptio
 
 Answer with any 2xx status to accept. Anything else, or a timeout, is retried with growing delays for three days, always with the same event id. After that the delivery is abandoned and an operator can replay it. You can also pull the same events from `GET /v1/events`, or poll `GET /v1/payments/{id}`.
 
+## Rotating a secret
+
+Rotating a signing secret in the console asks how many minutes the old secret should keep working, from 0 to 1440, with 60 as the default. During that window every delivery carries two signatures, signed with the new and the old secret:
+
+```
+X-Gateway-Signature: t=1767225600,v1=<new>,v1=<old>
+```
+
+A receiver that still has only the old secret verifies the old signature, and one that already has the new secret verifies the new one, so queued retries and in flight events keep verifying while you deploy. After the window only the new signature is sent. A value of 0 replaces the secret at once. Rotating again inside the window drops the oldest secret. The previous secret is never shown again. The client libraries accept a single secret or a list of secrets, so during a rotation pass both.
+
 ## Verifying a signature
 
-Verify against the raw body, not a re-serialised copy. Reject timestamps more than five minutes from now, and compare in constant time.
+Verify against the raw body, not a re-serialised copy. Reject timestamps more than five minutes from now, and compare in constant time. The header can hold more than one `v1` value, and a signature is valid when any of them matches any secret you hold.
 
 The JavaScript (`clients/js`), Rust (`clients/rust`) and Python (`clients/python`) client libraries in `clients/` ship a `verifyWebhook` helper, so you can use one of them instead of the samples below.
 

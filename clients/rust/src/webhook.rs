@@ -56,20 +56,56 @@ fn parse_header(header: &str) -> Result<(i64, Vec<&str>), WebhookError> {
     }
 }
 
-pub fn verify_webhook_at(
+pub trait WebhookSecrets {
+    fn secrets(&self) -> Vec<&str>;
+}
+
+impl WebhookSecrets for str {
+    fn secrets(&self) -> Vec<&str> {
+        vec![self]
+    }
+}
+
+impl WebhookSecrets for String {
+    fn secrets(&self) -> Vec<&str> {
+        vec![self.as_str()]
+    }
+}
+
+impl<T: AsRef<str>> WebhookSecrets for [T] {
+    fn secrets(&self) -> Vec<&str> {
+        self.iter().map(AsRef::as_ref).collect()
+    }
+}
+
+impl<T: AsRef<str>> WebhookSecrets for Vec<T> {
+    fn secrets(&self) -> Vec<&str> {
+        self.iter().map(AsRef::as_ref).collect()
+    }
+}
+
+impl<T: AsRef<str>, const N: usize> WebhookSecrets for [T; N] {
+    fn secrets(&self) -> Vec<&str> {
+        self.iter().map(AsRef::as_ref).collect()
+    }
+}
+
+pub fn verify_webhook_at<S: WebhookSecrets + ?Sized>(
     raw_body: &[u8],
     signature_header: Option<&str>,
-    secret: &str,
+    secret: &S,
     tolerance_seconds: i64,
     now: i64,
 ) -> Result<Value, WebhookError> {
     let header = signature_header.ok_or(WebhookError::MissingHeader)?;
     let (timestamp, signatures) = parse_header(header)?;
-    let expected = sign_webhook(raw_body, secret, timestamp);
     let mut matched = false;
-    for candidate in signatures {
-        if bool::from(candidate.as_bytes().ct_eq(expected.as_bytes())) {
-            matched = true;
+    for secret in secret.secrets() {
+        let expected = sign_webhook(raw_body, secret, timestamp);
+        for candidate in &signatures {
+            if bool::from(candidate.as_bytes().ct_eq(expected.as_bytes())) {
+                matched = true;
+            }
         }
     }
     if !matched {
@@ -81,10 +117,10 @@ pub fn verify_webhook_at(
     serde_json::from_slice(raw_body).map_err(|_| WebhookError::InvalidBody)
 }
 
-pub fn verify_webhook(
+pub fn verify_webhook<S: WebhookSecrets + ?Sized>(
     raw_body: &[u8],
     signature_header: Option<&str>,
-    secret: &str,
+    secret: &S,
     tolerance_seconds: i64,
 ) -> Result<Value, WebhookError> {
     let now = SystemTime::now()

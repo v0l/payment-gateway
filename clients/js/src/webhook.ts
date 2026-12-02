@@ -44,7 +44,7 @@ export function signWebhook(rawBody: string | Uint8Array, secret: string, timest
 export function verifyWebhook(
   rawBody: string | Uint8Array,
   headers: HeaderBag,
-  secret: string,
+  secret: string | string[],
   toleranceSeconds: number = DEFAULT_TOLERANCE_SECONDS,
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): WebhookEvent {
@@ -62,11 +62,13 @@ export function verifyWebhook(
   if (timestamp === undefined || signatures.length === 0) {
     throw new WebhookVerificationError("malformed_header", "malformed signature header");
   }
-  const expected = Buffer.from(signWebhook(rawBody, secret, timestamp), "hex");
   let matched = false;
-  for (const candidate of signatures) {
-    const given = Buffer.from(candidate, "hex");
-    if (given.length === expected.length && timingSafeEqual(given, expected)) matched = true;
+  for (const one of Array.isArray(secret) ? secret : [secret]) {
+    const expected = Buffer.from(signWebhook(rawBody, one, timestamp), "hex");
+    for (const candidate of signatures) {
+      const given = Buffer.from(candidate, "hex");
+      if (given.length === expected.length && timingSafeEqual(given, expected)) matched = true;
+    }
   }
   if (!matched) {
     throw new WebhookVerificationError("signature_mismatch", "signature does not match");

@@ -3,6 +3,7 @@ use super::*;
 impl Service {
     pub async fn deliver_due(&self) -> Result<usize> {
         let now = self.clock.now();
+        db::clear_expired_previous_secrets(&self.pool, now).await?;
         let due = db::due_deliveries(&self.pool, now).await?;
         let mut sent = 0;
         for d in due {
@@ -77,14 +78,9 @@ impl Service {
             }
             Err(e) => return (db::DeliveryCapture::default(), Err(e)),
         };
-        self.post_webhook_captured(
-            tenant,
-            &endpoint.url,
-            &endpoint.secret,
-            &d.event_id,
-            &d.body,
-        )
-        .await
+        let secrets = self.signing_secrets(&endpoint);
+        self.post_webhook_captured(tenant, &endpoint.url, &secrets, &d.event_id, &d.body)
+            .await
     }
 
     pub async fn send_test_event(
@@ -100,24 +96,36 @@ impl Service {
             "data": {"message": "test event from the payment gateway"},
         })
         .to_string();
-        self.post_webhook_captured(tenant, &endpoint.url, &endpoint.secret, &event_id, &body)
+        let secrets = self.signing_secrets(endpoint);
+        self.post_webhook_captured(tenant, &endpoint.url, &secrets, &event_id, &body)
             .await
             .1?;
         Ok(event_id)
+    }
+
+    fn signing_secrets<'a>(&self, endpoint: &'a EndpointRow) -> Vec<&'a [u8]> {
+        let mut out: Vec<&[u8]> = vec![&endpoint.secret];
+        if let (Some(previous), Some(until)) =
+            (&endpoint.previous_secret, endpoint.previous_secret_expires)
+            && until > self.clock.now()
+        {
+            out.push(previous);
+        }
+        out
     }
 
     pub(super) async fn post_webhook_captured(
         &self,
         tenant: &Tenant,
         url: &str,
-        sealed_secret: &[u8],
+        sealed_secrets: &[&[u8]],
         event_id: &str,
         body: &str,
     ) -> (db::DeliveryCapture, anyhow::Result<()>) {
         let started = std::time::Instant::now();
         let mut capture = db::DeliveryCapture::default();
         let result = self
-            .send_signed(tenant, url, sealed_secret, event_id, body, &mut capture)
+            .send_signed(tenant, url, sealed_secrets, event_id, body, &mut capture)
             .await;
         capture.duration_ms = Some(started.elapsed().as_millis().min(i32::MAX as u128) as i32);
         (capture, result)
@@ -127,7 +135,7 @@ impl Service {
         &self,
         tenant: &Tenant,
         url: &str,
-        sealed_secret: &[u8],
+        sealed_secrets: &[&[u8]],
         event_id: &str,
         body: &str,
         capture: &mut db::DeliveryCapture,
@@ -142,14 +150,17 @@ impl Service {
                 .resolve(&target.host, target.addr)
                 .build()?
         };
-        let secret = String::from_utf8(self.sealer.open(sealed_secret)?)?;
         let ts = self.clock.now().timestamp();
-        let sig = webhook_signature(&secret, ts, body);
+        let mut sigs = Vec::new();
+        for sealed in sealed_secrets {
+            let secret = String::from_utf8(self.sealer.open(sealed)?)?;
+            sigs.push(format!("v1={}", webhook_signature(&secret, ts, body)));
+        }
         let rsp = client
             .post(url)
             .header("content-type", "application/json")
             .header("x-gateway-event-id", event_id)
-            .header("x-gateway-signature", format!("t={ts},v1={sig}"))
+            .header("x-gateway-signature", format!("t={ts},{}", sigs.join(",")))
             .body(body.to_string())
             .send()
             .await?;

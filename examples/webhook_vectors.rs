@@ -33,10 +33,32 @@ fn main() {
             })
         })
         .collect();
+    let overlap_body = r#"{"id":"evt_3","type":"payment.paid","data":{}}"#;
+    let overlap_ts = 1700001000i64;
+    let overlap_secrets = ["whsec_new_secret", "whsec_old_secret"];
+    let overlap_sigs: Vec<String> = overlap_secrets
+        .iter()
+        .map(|s| webhook_signature(s, overlap_ts, overlap_body))
+        .collect();
+    let overlap_header = format!(
+        "t={overlap_ts},{}",
+        overlap_sigs
+            .iter()
+            .map(|s| format!("v1={s}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let overlap = json!([{
+        "secrets": overlap_secrets,
+        "timestamp": overlap_ts,
+        "body": overlap_body,
+        "signatures": overlap_sigs,
+        "header": overlap_header,
+    }]);
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &json!({ "header": "x-gateway-signature", "vectors": vectors })
+            &json!({ "header": "x-gateway-signature", "vectors": vectors, "overlap_vectors": overlap })
         )
         .unwrap()
     );
