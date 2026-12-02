@@ -2,6 +2,7 @@ use super::billing;
 use super::page::{self, Page};
 use super::{ApiError, ApiResult, AppState, bearer};
 use crate::api_keys::*;
+use crate::audit::{Action, Actor, Event, Origin};
 use crate::crypto::hash_api_key;
 use crate::db::{self, Tenant, parse_payment_id};
 use crate::model::{CreateAttempt, CreatePayment, PaymentView, RefundInput, RefundView};
@@ -13,15 +14,43 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 pub struct TenantAuth {
     pub tenant: Tenant,
     pub scopes: Scopes,
+    pub key_id: u64,
+}
+
+pub struct KeyAudit {
+    actor: Actor,
+    tenant_id: u64,
+    origin: Origin,
+}
+
+impl KeyAudit {
+    pub fn event(&self, action: Action) -> Event {
+        Event::new(action, self.actor.clone()).tenant(self.tenant_id)
+    }
+
+    pub async fn record(&self, s: &AppState, event: Event) {
+        event.record(s.pool(), &self.origin).await;
+    }
 }
 
 impl TenantAuth {
+    pub fn audit(&self, headers: &axum::http::HeaderMap) -> KeyAudit {
+        KeyAudit {
+            actor: Actor::ApiKey {
+                key_id: self.key_id,
+                tenant_id: self.tenant.id,
+            },
+            tenant_id: self.tenant.id,
+            origin: Origin::from_headers(headers),
+        }
+    }
+
     pub fn require(self, scope: &str) -> Result<Tenant, ApiError> {
         if self.scopes.allows(scope) {
             Ok(self.tenant)
@@ -57,6 +86,7 @@ impl FromRequestParts<AppState> for TenantAuth {
         Ok(TenantAuth {
             tenant,
             scopes: Scopes::parse(&row.scopes),
+            key_id: row.id,
         })
     }
 }
@@ -191,11 +221,22 @@ async fn create_payment(
     headers: axum::http::HeaderMap,
     Json(input): Json<CreatePayment>,
 ) -> Result<(StatusCode, Json<CreatedPayment>), ApiError> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let (row, created) = s
         .service
         .create_payment(&t, input, idempotency(&headers).as_deref())
         .await?;
+    if created {
+        audit
+            .record(
+                &s,
+                audit
+                    .event(Action::PaymentCreated)
+                    .target("payment", hex::encode(&row.id)),
+            )
+            .await;
+    }
     let payment = s.service.view(&row).await?;
     let methods = s.service.available_methods(&t, &row).await?;
     let status = if created {
@@ -358,12 +399,22 @@ async fn list_events(
 async fn create_attempt(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(id): Path<String>,
     Json(input): Json<CreateAttempt>,
 ) -> ApiResult<PaymentView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let id = pid(&id)?;
     s.service.create_attempt(&t, &id, input).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::AttemptCreated)
+                .target("payment", hex::encode(id)),
+        )
+        .await;
     let row = s.service.payment_for_tenant(&t, &id).await?;
     Ok(Json(s.service.view(&row).await?))
 }
@@ -371,10 +422,15 @@ async fn create_attempt(
 async fn cancel_payment(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(id): Path<String>,
 ) -> ApiResult<PaymentView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let row = s.service.cancel_payment(&t, &pid(&id)?).await?;
+    audit
+        .record(&s, audit.event(Action::PaymentCancelled).target("payment", &id))
+        .await;
     Ok(Json(s.service.view(&row).await?))
 }
 
@@ -385,12 +441,38 @@ async fn refund_payment(
     headers: axum::http::HeaderMap,
     Json(input): Json<RefundInput>,
 ) -> ApiResult<RefundView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_REFUNDS_WRITE)?;
-    Ok(Json(
-        s.service
-            .refund(&t, &pid(&id)?, input, idempotency(&headers).as_deref())
-            .await?,
-    ))
+    let payment = pid(&id)?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::RefundRequested)
+                .target("payment", &id)
+                .details(json!({"amount": input.amount, "attempt_id": input.attempt_id})),
+        )
+        .await;
+    let outcome = s
+        .service
+        .refund(&t, &payment, input, idempotency(&headers).as_deref())
+        .await;
+    let details = match &outcome {
+        Ok(r) => {
+            json!({"refund_id": r.id, "status": r.status, "amount": r.amount, "currency": r.currency})
+        }
+        Err(_) => json!({"status": "rejected"}),
+    };
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::RefundResult)
+                .target("payment", &id)
+                .details(details),
+        )
+        .await;
+    Ok(Json(outcome?))
 }
 
 #[derive(Serialize)]
@@ -441,10 +523,21 @@ async fn list_saved(
 async fn import_saved(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(input): Json<crate::service::ImportSaved>,
 ) -> Result<(StatusCode, Json<SavedView>), ApiError> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_SAVED_WRITE)?;
     let m = s.service.import_saved(&t, input).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SavedMethodImported)
+                .target("saved_method", m.id)
+                .details(json!({"provider_id": m.provider_config_id})),
+        )
+        .await;
     Ok((
         StatusCode::OK,
         Json(SavedView {
@@ -462,11 +555,19 @@ async fn import_saved(
 async fn delete_saved(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(id): Path<u64>,
 ) -> ApiResult<Value> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_SAVED_WRITE)?;
     let saved = db::get_saved_method(s.pool(), t.id, id).await?;
     if db::disable_saved_method(s.pool(), t.id, id).await? {
+        audit
+            .record(
+                &s,
+                audit.event(Action::SavedMethodDeleted).target("saved_method", id),
+            )
+            .await;
         if let Some(saved) = saved
             && let Ok(provider) = s.service.registry.get(saved.provider_config_id).await
             && let Err(e) = provider.remove_saved(&saved).await
@@ -495,11 +596,23 @@ async fn charge_saved(
     Path(id): Path<u64>,
     Json(input): Json<CreatePayment>,
 ) -> Result<(StatusCode, Json<ChargeResult>), ApiError> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_SAVED_WRITE)?;
     let (row, created) = s
         .service
         .charge_saved(&t, id, input, idempotency(&headers).as_deref())
         .await?;
+    if created {
+        audit
+            .record(
+                &s,
+                audit
+                    .event(Action::SavedMethodCharged)
+                    .target("payment", hex::encode(&row.id))
+                    .details(json!({"saved_method_id": id})),
+            )
+            .await;
+    }
     let status = if created {
         StatusCode::CREATED
     } else {

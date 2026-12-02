@@ -98,6 +98,13 @@ pub enum Action {
     ManualPaidToggled,
     LegalDetailsChanged,
     NotificationPrefsChanged,
+    SavedMethodImported,
+    SavedMethodCharged,
+    SubscriptionPaused,
+    SubscriptionResumed,
+    SubscriptionCancelled,
+    PaymentCreated,
+    AttemptCreated,
 }
 
 impl Action {
@@ -139,6 +146,13 @@ impl Action {
             Self::ManualPaidToggled => "project.manual_paid_changed",
             Self::LegalDetailsChanged => "project.legal_changed",
             Self::NotificationPrefsChanged => "project.notifications_changed",
+            Self::SavedMethodImported => "saved_method.imported",
+            Self::SavedMethodCharged => "saved_method.charged",
+            Self::SubscriptionPaused => "subscription.paused",
+            Self::SubscriptionResumed => "subscription.resumed",
+            Self::SubscriptionCancelled => "subscription.cancelled",
+            Self::PaymentCreated => "payment.created",
+            Self::AttemptCreated => "payment.attempt_created",
             Self::WebhookSecretRotated => "webhook_secret.rotated",
             Self::ProviderCreated => "provider.created",
             Self::ProviderUpdated => "provider.updated",
@@ -202,7 +216,7 @@ impl Action {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
     Account(u64),
-    ApiKey(u64),
+    ApiKey { key_id: u64, tenant_id: u64 },
     AdminToken,
     System,
 }
@@ -211,7 +225,7 @@ impl Actor {
     fn parts(&self) -> (&'static str, Option<String>) {
         match self {
             Self::Account(id) => ("account", Some(id.to_string())),
-            Self::ApiKey(tenant) => ("api_key", Some(tenant.to_string())),
+            Self::ApiKey { key_id, .. } => ("api_key", Some(key_id.to_string())),
             Self::AdminToken => ("admin_token", None),
             Self::System => ("system", None),
         }
@@ -249,10 +263,14 @@ pub struct Event {
 
 impl Event {
     pub fn new(action: Action, actor: Actor) -> Self {
+        let tenant_id = match &actor {
+            Actor::ApiKey { tenant_id, .. } => Some(*tenant_id),
+            _ => None,
+        };
         Self {
             action,
             actor,
-            tenant_id: None,
+            tenant_id,
             target: None,
             details: Value::Null,
         }

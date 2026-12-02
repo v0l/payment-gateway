@@ -5,16 +5,22 @@ use crate::api_keys::*;
 use crate::billing_views::*;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use crate::audit::Action;
+use axum::http::{HeaderMap, StatusCode};
 use std::collections::HashMap;
 
 pub(super) async fn create_plan(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Json(input): Json<CreatePlan>,
 ) -> Result<(StatusCode, Json<PlanView>), ApiError> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let plan = s.service.create_plan(&t, input).await?;
+    audit
+        .record(&s, audit.event(Action::PlanCreated).target("plan", plan.id))
+        .await;
     Ok((StatusCode::CREATED, Json(PlanView::from(&plan))))
 }
 
@@ -45,19 +51,35 @@ pub(super) async fn get_plan(
 pub(super) async fn archive_plan(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
 ) -> ApiResult<PlanView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
-    Ok(Json(PlanView::from(&s.service.archive_plan(&t, id).await?)))
+    let plan = s.service.archive_plan(&t, id).await?;
+    audit
+        .record(&s, audit.event(Action::PlanArchived).target("plan", id))
+        .await;
+    Ok(Json(PlanView::from(&plan)))
 }
 
 pub(super) async fn create_subscription(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Json(input): Json<CreateSubscription>,
 ) -> Result<(StatusCode, Json<SubscriptionView>), ApiError> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let sub = s.service.create_subscription(&t, input).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SubscriptionCreated)
+                .target("subscription", sub.id),
+        )
+        .await;
     let view = s.service.subscription_view(&t, &sub).await?;
     Ok((StatusCode::CREATED, Json(view)))
 }
@@ -101,42 +123,86 @@ pub(super) async fn get_subscription(
 pub(super) async fn pause(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
 ) -> ApiResult<SubscriptionView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let sub = s.service.pause_subscription(&t, id).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SubscriptionPaused)
+                .target("subscription", id),
+        )
+        .await;
     Ok(Json(s.service.subscription_view(&t, &sub).await?))
 }
 
 pub(super) async fn resume(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
 ) -> ApiResult<SubscriptionView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let sub = s.service.resume_subscription(&t, id).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SubscriptionResumed)
+                .target("subscription", id),
+        )
+        .await;
     Ok(Json(s.service.subscription_view(&t, &sub).await?))
 }
 
 pub(super) async fn cancel(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
     body: Option<Json<CancelSubscription>>,
 ) -> ApiResult<SubscriptionView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let input = body.map(|b| b.0).unwrap_or_default();
+    let at_period_end = input.at_period_end;
     let sub = s.service.cancel_subscription(&t, id, input).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SubscriptionCancelled)
+                .target("subscription", id)
+                .details(serde_json::json!({"at_period_end": at_period_end})),
+        )
+        .await;
     Ok(Json(s.service.subscription_view(&t, &sub).await?))
 }
 
 pub(super) async fn change_plan(
     auth: TenantAuth,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
     Json(input): Json<ChangePlan>,
 ) -> ApiResult<SubscriptionView> {
+    let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
+    let plan_id = input.plan_id;
     let sub = s.service.change_plan(&t, id, input).await?;
+    audit
+        .record(
+            &s,
+            audit
+                .event(Action::SubscriptionChanged)
+                .target("subscription", id)
+                .details(serde_json::json!({"plan_id": plan_id})),
+        )
+        .await;
     Ok(Json(s.service.subscription_view(&t, &sub).await?))
 }
