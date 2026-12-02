@@ -85,13 +85,15 @@ impl Service {
             charge,
             &attempt.charge_currency,
             input.destination.as_deref(),
-            idempotency_key.map(|k| (k, hash.as_str())),
         )
         .await;
         let refund_id = match refund_id {
             Ok(r) => r,
             Err(e) => return Err(e.into()),
         };
+        if let Some(k) = idempotency_key {
+            db::set_refund_idempotency(&mut *tx, refund_id, k, &hash).await?;
+        }
         self.post_refund_debit(&mut tx, tenant.id, &attempt, refund_id, charge)
             .await?;
         tx.commit().await?;
