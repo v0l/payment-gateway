@@ -57,6 +57,18 @@ class WebhookTests(unittest.TestCase):
         headers = PairIterHeaders([("X-Gateway-Signature", v["header"])])
         verify_webhook(v["body"], headers, v["secret"], 300, v["timestamp"])
 
+    def test_overlap_vectors_verify_with_either_secret_or_a_list(self):
+        for v in VECTORS["overlap_vectors"]:
+            headers = {HEADER: v["header"]}
+            for secret in v["secrets"]:
+                verify_webhook(v["body"], headers, secret, 300, v["timestamp"])
+            verify_webhook(v["body"], headers, v["secrets"], 300, v["timestamp"])
+            verify_webhook(v["body"], headers, ["nope", v["secrets"][1]], 300, v["timestamp"])
+            for bad in (["nope", "other"], []):
+                with self.assertRaises(WebhookVerificationError) as ctx:
+                    verify_webhook(v["body"], headers, bad, 300, v["timestamp"])
+                self.assertEqual(ctx.exception.reason, "signature_mismatch")
+
     def test_missing_and_malformed(self):
         v = VECTORS["vectors"][0]
         with self.assertRaises(WebhookVerificationError) as ctx:

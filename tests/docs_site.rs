@@ -2,7 +2,7 @@ mod common;
 use axum::http::StatusCode;
 use common::*;
 use payment_gateway::providers::{EventSink, ProviderEvent};
-use payment_gateway::service::ProviderSink;
+use payment_gateway::service::{ProviderSink, webhook_signature};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -356,35 +356,35 @@ async fn webhook_verification_samples_accept_real_signatures_and_reject_bad_ones
     let now: i64 = ts.parse().unwrap();
 
     assert!(rust_sample::verify_webhook(
-        &t.webhook_secret,
+        &[&t.webhook_secret],
         &sig,
         &body,
         now,
         300
     ));
     assert!(!rust_sample::verify_webhook(
-        "wrong-secret",
+        &["wrong-secret"],
         &sig,
         &body,
         now,
         300
     ));
     assert!(!rust_sample::verify_webhook(
-        &t.webhook_secret,
+        &[&t.webhook_secret],
         &sig,
         &format!("{body} "),
         now,
         300
     ));
     assert!(!rust_sample::verify_webhook(
-        &t.webhook_secret,
+        &[&t.webhook_secret],
         &sig,
         &body,
         now + 301,
         300
     ));
     assert!(!rust_sample::verify_webhook(
-        &t.webhook_secret,
+        &[&t.webhook_secret],
         "garbage",
         &body,
         now,
@@ -414,6 +414,44 @@ async fn webhook_verification_samples_accept_real_signatures_and_reject_bad_ones
         );
         assert_eq!(run(&t.webhook_secret, "garbage", &body, now).await, "false");
     }
+}
+
+#[tokio::test]
+async fn webhook_verification_samples_accept_either_secret_in_an_overlap_header() {
+    let (new, old) = ("whsec_new", "whsec_old");
+    let (ts, body) = (1_700_000_000i64, "{\"id\":\"evt\"}");
+    let header = format!(
+        "t={ts},v1={},v1={}",
+        webhook_signature(new, ts, body),
+        webhook_signature(old, ts, body)
+    );
+    for secret in [new, old] {
+        assert!(rust_sample::verify_webhook(
+            &[secret],
+            &header,
+            body,
+            ts,
+            300
+        ));
+        assert_eq!(node_verify(secret, &header, body, ts).await, "true");
+        assert_eq!(python_verify(secret, &header, body, ts).await, "true");
+    }
+    assert!(rust_sample::verify_webhook(
+        &["x", old],
+        &header,
+        body,
+        ts,
+        300
+    ));
+    assert!(!rust_sample::verify_webhook(
+        &["x", "y"],
+        &header,
+        body,
+        ts,
+        300
+    ));
+    assert_eq!(node_verify("x", &header, body, ts).await, "false");
+    assert_eq!(python_verify("x", &header, body, ts).await, "false");
 }
 
 #[test]

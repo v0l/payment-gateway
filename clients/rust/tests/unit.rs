@@ -82,6 +82,36 @@ fn rejects_tampering_and_bad_timestamps() {
     );
 }
 
+#[test]
+fn verifies_overlap_vectors_with_either_secret_or_a_list() {
+    for v in vectors()["overlap_vectors"].as_array().unwrap() {
+        let body = v["body"].as_str().unwrap().as_bytes();
+        let header = v["header"].as_str();
+        let ts = v["timestamp"].as_i64().unwrap();
+        let secrets: Vec<&str> = v["secrets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s.as_str().unwrap())
+            .collect();
+        for one in &secrets {
+            assert!(verify_webhook_at(body, header, *one, 300, ts).is_ok());
+        }
+        assert!(verify_webhook_at(body, header, &secrets, 300, ts).is_ok());
+        let reversed: Vec<&str> = secrets.iter().rev().copied().collect();
+        assert!(verify_webhook_at(body, header, &reversed, 300, ts).is_ok());
+        assert!(verify_webhook_at(body, header, &["nope", secrets[1]], 300, ts).is_ok());
+        assert_eq!(
+            verify_webhook_at(body, header, &["nope", "other"], 300, ts),
+            Err(WebhookError::SignatureMismatch)
+        );
+        assert_eq!(
+            verify_webhook_at(body, header, &Vec::<String>::new(), 300, ts),
+            Err(WebhookError::SignatureMismatch)
+        );
+    }
+}
+
 async fn scripted_server(
     responses: Vec<(u16, &'static str, &'static str)>,
 ) -> (String, tokio::task::JoinHandle<Vec<String>>) {

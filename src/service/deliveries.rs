@@ -107,10 +107,9 @@ impl Service {
         let mut out: Vec<&[u8]> = vec![&endpoint.secret];
         if let (Some(previous), Some(until)) =
             (&endpoint.previous_secret, endpoint.previous_secret_expires)
+            && until > self.clock.now()
         {
-            if until > self.clock.now() {
-                out.push(previous);
-            }
+            out.push(previous);
         }
         out
     }

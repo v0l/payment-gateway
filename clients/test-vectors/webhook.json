@@ -1,5 +1,20 @@
 {
   "header": "x-gateway-signature",
+  "overlap_vectors": [
+    {
+      "body": "{\"id\":\"evt_3\",\"type\":\"payment.paid\",\"data\":{}}",
+      "header": "t=1700001000,v1=951ec5e085efb5a50a3d9558bc2d17a5a31e6642a87f107f8899b5b51165935c,v1=5a4cd1fffee646adc93f3d626fa0d7e4bb5cccdc746c3ae92547959b8f64aae6",
+      "secrets": [
+        "whsec_new_secret",
+        "whsec_old_secret"
+      ],
+      "signatures": [
+        "951ec5e085efb5a50a3d9558bc2d17a5a31e6642a87f107f8899b5b51165935c",
+        "5a4cd1fffee646adc93f3d626fa0d7e4bb5cccdc746c3ae92547959b8f64aae6"
+      ],
+      "timestamp": 1700001000
+    }
+  ],
   "vectors": [
     {
       "body": "{\"id\":\"evt_1\",\"type\":\"payment.paid\",\"created\":1700000000,\"data\":{\"payment\":{\"id\":\"abc\",\"amount\":1000,\"currency\":\"EUR\"}}}",

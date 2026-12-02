@@ -56,6 +56,19 @@ test("rejects missing and malformed headers", () => {
   assert.throws(() => verifyWebhook(v.body, { [vectors.header]: "t=abc,v1=00" }, v.secret), { reason: "malformed_header" });
 });
 
+test("verifies overlap vectors with either secret or a list", () => {
+  for (const v of vectors.overlap_vectors) {
+    const headers = { [vectors.header]: v.header };
+    for (const secret of v.secrets) {
+      verifyWebhook(v.body, headers, secret, 300, v.timestamp);
+    }
+    verifyWebhook(v.body, headers, v.secrets, 300, v.timestamp);
+    verifyWebhook(v.body, headers, ["nope", v.secrets[1]], 300, v.timestamp);
+    assert.throws(() => verifyWebhook(v.body, headers, ["nope", "other"], 300, v.timestamp), { reason: "signature_mismatch" });
+    assert.throws(() => verifyWebhook(v.body, headers, [], 300, v.timestamp), { reason: "signature_mismatch" });
+  }
+});
+
 test("commonjs build exposes the same api", () => {
   const cjs = createRequire(import.meta.url)("../dist/cjs/index.js");
   assert.equal(typeof cjs.verifyWebhook, "function");
