@@ -172,6 +172,34 @@ async fn refund_debits_the_balance_and_pays_from_the_platform_wallet() {
 }
 
 #[tokio::test]
+async fn refund_replayed_with_the_same_key_debits_the_ledger_once() {
+    let h = harness().await;
+    let t = tenant(&h).await;
+    let sid = shared(&h, "lightning", "regtest", 100, 0).await;
+    enable(&h, &t, sid).await;
+    let (id, hash, _) = pay(&h, &t, sid, 5000).await;
+    sink(&h, sid).event(paid(&hash, None), None).await.unwrap();
+    let before = balance(&h, &t).await;
+    let uri = format!("/v1/payments/{id}/refund");
+    let body = json!({"destination": "lnbc1x", "amount": 2500});
+    let headers = [("idempotency-key", "ledger-once")];
+    let a = send(&h.app, "POST", &uri, Some(&t.key), &headers, body.clone()).await;
+    let b = send(&h.app, "POST", &uri, Some(&t.key), &headers, body).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.text);
+    assert_eq!(b.status, StatusCode::OK, "{}", b.text);
+    assert_eq!(a.json["id"], b.json["id"]);
+    assert_eq!(balance(&h, &t).await, before - 50_000_000);
+    let (debits,): (i64,) = sqlx::query_as(
+        "select count(*) from ledger_transaction where idempotency_key like 'refund:%'",
+    )
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(debits, 1);
+    assert_eq!(mock(&h, shared_key(sid)).refunds.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn refund_is_refused_when_the_balance_is_too_low_unless_negative_is_allowed() {
     let h = harness().await;
     let t = tenant(&h).await;

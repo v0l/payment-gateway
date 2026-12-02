@@ -44,6 +44,18 @@ async fn refund(h: &Harness, t: &TenantFixture, id: &str, key: &str, body: Value
     .await
 }
 
+async fn post(app: &axum::Router, key: &str, id: &str) -> Reply {
+    send(
+        app,
+        "POST",
+        &format!("/v1/payments/{id}/refund"),
+        Some(key),
+        &[("idempotency-key", "k1")],
+        json!({"amount": 100}),
+    )
+    .await
+}
+
 async fn refund_rows(h: &Harness, id: &str) -> i64 {
     let raw = hex::decode(id).unwrap();
     sqlx::query_scalar("select count(*) from refund where payment_id = ?")
@@ -76,12 +88,16 @@ async fn concurrent_requests_with_one_key_create_one_refund() {
     let ln = provider(&h, &t, "lightning", json!({}), None).await;
     let id = paid_lightning(&h, &t, ln, 5000).await;
 
-    let (a, b, c) = tokio::join!(
-        refund(&h, &t, &id, "k1", json!({"amount": 100})),
-        refund(&h, &t, &id, "k1", json!({"amount": 100})),
-        refund(&h, &t, &id, "k1", json!({"amount": 100})),
-    );
-    for r in [&a, &b, &c] {
+    let a = tokio::spawn({
+        let (h, k, id) = (h.app.clone(), t.key.clone(), id.clone());
+        async move { post(&h, &k, &id).await }
+    });
+    let b = tokio::spawn({
+        let (h, k, id) = (h.app.clone(), t.key.clone(), id.clone());
+        async move { post(&h, &k, &id).await }
+    });
+    let (a, b) = (a.await.unwrap(), b.await.unwrap());
+    for r in [&a, &b] {
         assert_eq!(r.status, StatusCode::OK, "{}", r.text);
         assert_eq!(r.json["id"], a.json["id"]);
     }
