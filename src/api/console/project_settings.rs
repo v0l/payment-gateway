@@ -185,10 +185,15 @@ pub(super) async fn request_delete(
 pub(super) async fn cancel_delete(
     sess: Session,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
 ) -> ApiResult<Value> {
     sess.project(&s, id, Role::Owner).await?;
     db::clear_delete_request(s.pool(), id).await?;
+    sess.event(Action::ProjectDeleteCancelled)
+        .tenant(id)
+        .record(s.pool(), &Origin::from_headers(&headers))
+        .await;
     Ok(Json(json!({"cancelled": true})))
 }
 

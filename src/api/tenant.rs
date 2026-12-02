@@ -429,7 +429,10 @@ async fn cancel_payment(
     let t = auth.require(SCOPE_PAYMENTS_WRITE)?;
     let row = s.service.cancel_payment(&t, &pid(&id)?).await?;
     audit
-        .record(&s, audit.event(Action::PaymentCancelled).target("payment", &id))
+        .record(
+            &s,
+            audit.event(Action::PaymentCancelled).target("payment", &id),
+        )
         .await;
     Ok(Json(s.service.view(&row).await?))
 }
@@ -565,7 +568,9 @@ async fn delete_saved(
         audit
             .record(
                 &s,
-                audit.event(Action::SavedMethodDeleted).target("saved_method", id),
+                audit
+                    .event(Action::SavedMethodDeleted)
+                    .target("saved_method", id),
             )
             .await;
         if let Some(saved) = saved

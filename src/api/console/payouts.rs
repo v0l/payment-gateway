@@ -99,31 +99,38 @@ pub(super) struct VerifyInput {
 pub(super) async fn verify_payout_destination(
     sess: Session,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path((id, did)): Path<(u64, u64)>,
     body: Option<Json<VerifyInput>>,
 ) -> ApiResult<Value> {
     let (tenant, _) = sess.project(&s, id, Role::Owner).await?;
     let input = body.map(|b| b.0).unwrap_or_default();
-    match input.signature {
+    let signed = input.signature.is_some();
+    let out = match input.signature {
         Some(sig) => {
             let d = s
                 .service
                 .verify_destination_signature(&tenant, did, &sig)
                 .await?;
-            Ok(Json(
-                json!({"verified": d.verified, "method": "signed_message"}),
-            ))
+            Json(json!({"verified": d.verified, "method": "signed_message"}))
         }
         None => {
             let w = s
                 .service
                 .verify_destination_payout(&tenant, did, Some(sess.account.id))
                 .await?;
-            Ok(Json(
+            Json(
                 json!({"verified": false, "method": "test_payout", "withdrawal_id": w.id, "amount": w.amount}),
-            ))
+            )
         }
-    }
+    };
+    sess.event(Action::PayoutDestinationVerified)
+        .tenant(id)
+        .target("payout_destination", did)
+        .details(json!({"method": if signed { "signed_message" } else { "test_payout" }}))
+        .record(s.pool(), &Origin::from_headers(&headers))
+        .await;
+    Ok(out)
 }
 
 #[derive(Deserialize)]

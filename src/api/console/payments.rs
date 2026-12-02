@@ -79,11 +79,19 @@ pub(super) fn mask_email(email: &str) -> String {
 pub(super) async fn create_payment(
     sess: Session,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<u64>,
     Json(input): Json<crate::model::CreatePayment>,
 ) -> ApiResult<Value> {
     let (t, _) = sess.project(&s, id, Role::Admin).await?;
-    let (row, _) = s.service.create_payment(&t, input, None).await?;
+    let (row, created) = s.service.create_payment(&t, input, None).await?;
+    if created {
+        sess.event(Action::PaymentCreated)
+            .tenant(id)
+            .target("payment", hex::encode(&row.id))
+            .record(s.pool(), &Origin::from_headers(&headers))
+            .await;
+    }
     Ok(Json(
         serde_json::to_value(s.service.view(&row).await?).map_err(anyhow::Error::from)?,
     ))
@@ -99,6 +107,7 @@ pub(super) struct AttemptInput {
 pub(super) async fn create_attempt(
     sess: Session,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path((id, payment)): Path<(u64, String)>,
     Json(a): Json<AttemptInput>,
 ) -> ApiResult<Value> {
@@ -116,6 +125,11 @@ pub(super) async fn create_attempt(
             },
         )
         .await?;
+    sess.event(Action::AttemptCreated)
+        .tenant(id)
+        .target("payment", &payment)
+        .record(s.pool(), &Origin::from_headers(&headers))
+        .await;
     let row = s.service.payment_for_tenant(&t, &pid).await?;
     Ok(Json(
         serde_json::to_value(s.service.view(&row).await?).map_err(anyhow::Error::from)?,
@@ -209,11 +223,17 @@ pub(super) async fn deliveries(
 pub(super) async fn replay(
     sess: Session,
     State(s): State<AppState>,
+    headers: HeaderMap,
     Path((id, delivery)): Path<(u64, u64)>,
 ) -> ApiResult<Value> {
     sess.project(&s, id, Role::Admin).await?;
     if !db::replay_tenant_delivery(s.pool(), id, delivery, Utc::now()).await? {
         return Err(ApiError::not_found());
     }
+    sess.event(Action::DeliveryReplayed)
+        .tenant(id)
+        .target("delivery", delivery)
+        .record(s.pool(), &Origin::from_headers(&headers))
+        .await;
     Ok(Json(json!({"queued": true})))
 }

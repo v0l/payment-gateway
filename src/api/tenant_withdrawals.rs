@@ -2,13 +2,13 @@ use super::page::{self, Page};
 use super::tenant::TenantAuth;
 use super::{ApiError, AppState};
 use crate::api_keys::{SCOPE_WITHDRAWALS_READ, SCOPE_WITHDRAWALS_WRITE};
+use crate::audit::Action;
 use crate::payouts::WithdrawalView;
 use crate::service::CreateWithdrawal;
-use crate::audit::Action;
 use axum::Json;
-use serde_json::json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use serde_json::json;
 use std::collections::HashMap;
 
 pub async fn create_withdrawal(

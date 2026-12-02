@@ -105,6 +105,8 @@ pub enum Action {
     SubscriptionCancelled,
     PaymentCreated,
     AttemptCreated,
+    ProjectDeleteCancelled,
+    PayoutDestinationVerified,
 }
 
 impl Action {
@@ -153,6 +155,8 @@ impl Action {
             Self::SubscriptionCancelled => "subscription.cancelled",
             Self::PaymentCreated => "payment.created",
             Self::AttemptCreated => "payment.attempt_created",
+            Self::ProjectDeleteCancelled => "project.delete_cancelled",
+            Self::PayoutDestinationVerified => "payout_destination.verified",
             Self::WebhookSecretRotated => "webhook_secret.rotated",
             Self::ProviderCreated => "provider.created",
             Self::ProviderUpdated => "provider.updated",
