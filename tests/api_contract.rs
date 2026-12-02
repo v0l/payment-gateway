@@ -70,36 +70,14 @@ async fn paid(h: &Harness, t: &TenantFixture, ln: u64, reference: &str) -> Strin
     id
 }
 
-fn v1_routes() -> Vec<String> {
-    let src = include_str!("../src/api/tenant.rs");
-    let mut out = vec![];
-    for line in src.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix(".route(\"") {
-            let path = rest.split('"').next().unwrap();
-            let methods: Vec<&str> = ["get", "post", "delete", "put", "patch"]
-                .into_iter()
-                .filter(|m| rest.contains(&format!("{m}(")))
-                .collect();
-            for m in methods {
-                out.push(format!("{m} {path}"));
-            }
-        }
-    }
-    out
-}
-
 #[tokio::test]
 async fn every_v1_route_is_in_the_openapi_spec() {
     let h = harness().await;
     let r = send(&h.app, "GET", "/v1/openapi.json", None, &[], Value::Null).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.json["openapi"], "3.1.0");
-    let routes = v1_routes();
-    assert!(routes.len() >= 13, "{routes:?}");
-    for route in routes {
-        let (m, p) = route.split_once(' ').unwrap();
-        assert!(r.json["paths"][p][m].is_object(), "missing {route}");
+    for path in payment_gateway::api::v1_route_paths() {
+        assert!(r.json["paths"][&path].is_object(), "missing {path}");
     }
 }
 

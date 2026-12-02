@@ -314,9 +314,21 @@ fn operation(op: &Op) -> Value {
     let withdrawal_op = op.path.starts_with("/withdrawals");
     let item = if withdrawal_op {
         json!({"$ref": "#/components/schemas/Withdrawal"})
-    } else if payment_op {
+    } else if payment_op || op.path.starts_with("/saved-methods/{id}/charge") {
         json!({"$ref": "#/components/schemas/Payment"})
-    } else if op.path == "/saved-methods" {
+    } else if op.path.ends_with("/refund") || op.path == "/refunds" {
+        json!({"$ref": "#/components/schemas/Refund"})
+    } else if op.path == "/events" {
+        json!({"$ref": "#/components/schemas/Event"})
+    } else if op.path == "/rates" {
+        json!({"$ref": "#/components/schemas/Rates"})
+    } else if op.path.starts_with("/plans") {
+        json!({"$ref": "#/components/schemas/Plan"})
+    } else if op.path.starts_with("/subscriptions") {
+        json!({"$ref": "#/components/schemas/Subscription"})
+    } else if op.path.starts_with("/saved-methods") && op.method == "delete" {
+        json!({"type": "object", "properties": {"deleted": {"type": "boolean"}}})
+    } else if op.path.starts_with("/saved-methods") {
         json!({"$ref": "#/components/schemas/SavedMethod"})
     } else if op.path == "/project" {
         json!({"$ref": "#/components/schemas/Project"})
@@ -425,6 +437,13 @@ pub fn spec() -> Value {
                 }},
                 "Attempt": {"type": "object", "properties": {
                     "id": {"type": "integer"},
+                    "provider_id": {"type": "integer"},
+                    "option": {"type": ["string", "null"]},
+                    "currency": {"type": "string", "description": "Currency of amount."},
+                    "base_amount": {"type": "integer", "description": "Amount before the processing fee, in the payment currency."},
+                    "processing_fee": {"type": "integer"},
+                    "expires": {"type": "string"},
+                    "paid_at": {"type": ["string", "null"]},
                     "method": {"type": "string"},
                     "status": {"type": "string"},
                     "amount": {"type": "integer", "description": "Charged amount in minor units (msats for BTC)."},
@@ -484,6 +503,47 @@ pub fn spec() -> Value {
                     "tax_rate": {"type": ["number", "null"]}, "tax": {"type": "integer"},
                     "total": {"type": "integer", "description": "amount minus discount plus tax"}
                 }},
+                "MethodChoice": {"type": "object", "properties": {
+                    "provider_id": {"type": "integer"}, "method": {"type": "string"}, "name": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "fee": {"type": "integer"}, "total": {"type": "integer"}, "currency": {"type": "string"},
+                    "platform_managed": {"type": "boolean"}
+                }},
+                "Refund": {"type": "object", "properties": {
+                    "id": {"type": "integer"}, "payment_id": {"type": "string", "description": "Only on GET /refunds."},
+                    "attempt_id": {"type": "integer"}, "amount": {"type": "integer"}, "currency": {"type": "string"},
+                    "status": {"type": "string"}, "error": {"type": ["string", "null"]}, "manual": {"type": "boolean"},
+                    "destination": {"type": ["string", "null"]}, "created": {"type": "string"}
+                }},
+                "Event": {"type": "object", "required": ["id", "type", "created", "data"], "description": "The same object that is posted to webhook endpoints.", "properties": {
+                    "id": {"type": "string"}, "type": {"$ref": "#/components/schemas/EventType"},
+                    "created": {"type": "integer", "description": "Unix seconds"},
+                    "data": {"type": "object"}
+                }},
+                "Rates": {"type": "object", "required": ["btc"], "properties": {"btc": {"type": "object", "description": "Price of one BTC by currency code."}}},
+                "Plan": {"type": "object", "properties": {
+                    "id": {"type": "integer"}, "name": {"type": "string"}, "description": {"type": ["string", "null"]},
+                    "amount": {"type": "integer"}, "currency": {"type": "string"},
+                    "interval": {"type": "string", "enum": ["day", "week", "month", "year"]}, "interval_count": {"type": "integer"},
+                    "trial_days": {"type": "integer"}, "grace_days": {"type": "integer"},
+                    "active": {"type": "boolean"}, "created": {"type": "string"}
+                }},
+                "Period": {"type": "object", "properties": {
+                    "index": {"type": "integer"}, "period_start": {"type": "string"}, "period_end": {"type": "string"},
+                    "amount": {"type": "integer"}, "currency": {"type": "string"}, "status": {"type": "string"},
+                    "failures": {"type": "integer"}, "payment_id": {"type": ["string", "null"]}, "paid_at": {"type": ["string", "null"]}
+                }},
+                "Subscription": {"type": "object", "properties": {
+                    "id": {"type": "integer"}, "customer_ref": {"type": "string"}, "plan_id": {"type": "integer"},
+                    "saved_method_id": {"type": ["integer", "null"]}, "status": {"type": "string"},
+                    "current_period_start": {"type": "string"}, "current_period_end": {"type": "string"},
+                    "trial_end": {"type": ["string", "null"]}, "next_charge": {"type": ["string", "null"]},
+                    "cancel_at_period_end": {"type": "boolean"}, "credit": {"type": "integer"},
+                    "paused_at": {"type": ["string", "null"]}, "cancelled_at": {"type": ["string", "null"]},
+                    "cancel_reason": {"type": ["string", "null"]}, "created": {"type": "string"},
+                    "payment_id": {"type": ["string", "null"]}, "pay_url": {"type": ["string", "null"]},
+                    "periods": {"type": "array", "items": {"$ref": "#/components/schemas/Period"}}
+                }},
                 "Payment": {"type": "object", "description": "Payment view, also the webhook data.payment object.", "properties": {
                     "id": {"type": "string"}, "reference": {"type": "string"},
                     "amount": {"type": "integer", "description": "Total in minor units: subtotal minus discount plus tax"},
@@ -495,6 +555,13 @@ pub fn spec() -> Value {
                     "dispute_status": {"type": ["string", "null"], "enum": ["open", "won", "lost", null], "description": "Latest dispute state, null when the payment was never disputed."},
                     "receipt_url": {"type": "string", "description": "Public HTML receipt, available once paid"},
                     "pay_url": {"type": "string"},
+                    "created": {"type": "string"}, "expires": {"type": "string"},
+                    "paid_at": {"type": ["string", "null"]},
+                    "description": {"type": ["string", "null"]},
+                    "customer_ref": {"type": ["string", "null"]},
+                    "metadata": {"type": ["object", "null"]},
+                    "refunds": {"type": "array", "items": {"$ref": "#/components/schemas/Refund"}},
+                    "methods": {"type": "array", "description": "Only in the response that creates the payment: the methods the customer can pay with.", "items": {"$ref": "#/components/schemas/MethodChoice"}},
                     "attempts": {"type": "array", "items": {"$ref": "#/components/schemas/Attempt"}}
                 }},
                 "CreatePayment": {"type": "object", "required": ["currency"], "description": "Send amount, or line_items to have the server compute it. With line_items, amount and tax are optional and must equal the computed values when sent.", "properties": {
@@ -515,7 +582,7 @@ pub fn spec() -> Value {
                 "ProviderType": {"type": "string", "enum": PROVIDER_TYPES, "description": "method/provider_type pairs a project can configure in the console. Config fields per type are in the README."},
                 "ProviderTestResult": {"type": "object", "required": ["ok", "message"], "properties": {"ok": {"type": "boolean"}, "message": {"type": "string", "description": "Fixed success text or a sanitized error. Never contains credentials."}}},
                 "EventType": {"type": "string", "enum": EVENT_TYPES, "description": "Webhook and /v1/events types. Endpoint filters accept these, a prefix wildcard such as withdrawal.*, or *. withdrawal.* events carry data.withdrawal instead of data.payment. attempt.received carries data.detail with attempt_id, method, txid, reference (txid:vout) and amount in msats, sent once per on-chain output that is seen before it confirms."},
-                "CreateAttempt": {"type": "object", "properties": {"method": {"type": "string"}, "option": {"type": "string"}, "save_method": {"type": "boolean"}}},
+                "CreateAttempt": {"type": "object", "required": ["method"], "properties": {"method": {"type": "string"}, "option": {"type": "string"}, "save_method": {"type": "boolean"}}},
                 "CreatePlan": {"type": "object", "required": ["name", "amount", "currency"], "properties": {
                     "name": {"type": "string"}, "description": {"type": "string"},
                     "amount": {"type": "integer", "description": "Minor units per period"},
@@ -540,6 +607,10 @@ pub fn spec() -> Value {
                 }},
                 "Withdrawal": {"type": "object", "description": "Withdrawal view, also the webhook data.withdrawal object.", "properties": {
                     "id": {"type": "integer"},
+                    "tenant_id": {"type": "integer"}, "purpose": {"type": "string"},
+                    "destination_id": {"type": ["integer", "null"]},
+                    "requested_by": {"type": ["integer", "null"]}, "approved_by": {"type": ["integer", "null"]},
+                    "auto_approved": {"type": "boolean"}, "approved_at": {"type": ["string", "null"]},
                     "amount": {"type": "integer"}, "currency": {"type": "string"},
                     "status": {"type": "string", "enum": ["requested", "approved", "sending", "completed", "failed", "rejected", "cancelled"]},
                     "destination_kind": {"type": "string"}, "destination_label": {"type": "string", "description": "Masked destination."},
