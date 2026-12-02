@@ -312,3 +312,186 @@ fn attempt_received_event_parses_into_a_deposit() {
     let paid = serde_json::json!({"type": "payment.paid", "data": {"detail": {}}});
     assert!(ReceivedDeposit::from_event(&paid).is_none());
 }
+
+const PLAN: &str = r#"{"id":4,"name":"Pro","description":null,"amount":1500,"currency":"EUR","interval":"month","interval_count":1,"trial_days":0,"grace_days":3,"active":true,"created":"2026-01-01T00:00:00Z"}"#;
+const SUBSCRIPTION: &str = r#"{"id":7,"customer_ref":"c","plan_id":4,"saved_method_id":2,"status":"active","current_period_start":"2026-01-01T00:00:00Z","current_period_end":"2026-02-01T00:00:00Z","trial_end":null,"next_charge":null,"cancel_at_period_end":false,"credit":0,"paused_at":null,"cancelled_at":null,"cancel_reason":null,"created":"2026-01-01T00:00:00Z","payment_id":null,"pay_url":null,"periods":[]}"#;
+const SUBSCRIPTION_LIST: &str = concat!(
+    "[",
+    r#"{"id":7,"customer_ref":"c","plan_id":4,"status":"active","current_period_start":"2026-01-01T00:00:00Z","current_period_end":"2026-02-01T00:00:00Z","created":"2026-01-01T00:00:00Z"}"#,
+    "]"
+);
+
+fn request_line(raw: &str) -> String {
+    raw.lines()
+        .next()
+        .unwrap()
+        .trim_end_matches(" HTTP/1.1")
+        .to_string()
+}
+
+fn request_body(raw: &str) -> Value {
+    serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+}
+
+fn has_header(raw: &str, name: &str) -> bool {
+    raw.lines().any(|l| l.to_lowercase().starts_with(name))
+}
+
+#[tokio::test]
+async fn plan_methods_use_the_plan_paths_and_bodies() {
+    let (url, server) =
+        scripted_server(vec![(201, "", PLAN), (200, "", PLAN), (200, "", PLAN)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    let plan = g
+        .create_plan_with_key(&CreatePlan::new("Pro", 1500, "EUR").interval("month"), "k1")
+        .await
+        .unwrap();
+    assert_eq!((plan.id, plan.amount, plan.active), (4, 1500, true));
+    g.get_plan(4).await.unwrap();
+    g.archive_plan(4).await.unwrap();
+    let seen = server.await.unwrap();
+    assert_eq!(request_line(&seen[0]), "POST /v1/plans");
+    assert!(seen[0].to_lowercase().contains("idempotency-key: k1"));
+    assert_eq!(
+        request_body(&seen[0]),
+        serde_json::json!({"name": "Pro", "amount": 1500, "currency": "EUR", "interval": "month"})
+    );
+    assert_eq!(request_line(&seen[1]), "GET /v1/plans/4");
+    assert_eq!(request_line(&seen[2]), "POST /v1/plans/4/archive");
+}
+
+#[tokio::test]
+async fn create_calls_send_a_generated_idempotency_key() {
+    let (url, server) = scripted_server(vec![(201, "", PLAN), (201, "", SUBSCRIPTION)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    g.create_plan(&CreatePlan::new("P", 1, "EUR"))
+        .await
+        .unwrap();
+    g.create_subscription(&CreateSubscription::new("c", 4))
+        .await
+        .unwrap();
+    let seen = server.await.unwrap();
+    assert!(has_header(&seen[0], "idempotency-key"));
+    assert!(has_header(&seen[1], "idempotency-key"));
+}
+
+#[tokio::test]
+async fn subscription_methods_use_the_subscription_paths_and_bodies() {
+    let (url, server) = scripted_server(vec![(200, "", SUBSCRIPTION); 6]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    g.create_subscription(&CreateSubscription::new("c", 4).saved_method(2))
+        .await
+        .unwrap();
+    let sub = g.get_subscription(7).await.unwrap();
+    assert_eq!(
+        (sub.id, sub.status.as_str(), sub.saved_method_id),
+        (7, "active", Some(2))
+    );
+    g.pause_subscription(7).await.unwrap();
+    g.resume_subscription(7).await.unwrap();
+    g.cancel_subscription(7, true).await.unwrap();
+    g.change_plan(7, &ChangePlan::new(5).prorate())
+        .await
+        .unwrap();
+    let seen = server.await.unwrap();
+    let lines: Vec<_> = seen.iter().map(|r| request_line(r)).collect();
+    assert_eq!(
+        lines,
+        [
+            "POST /v1/subscriptions",
+            "GET /v1/subscriptions/7",
+            "POST /v1/subscriptions/7/pause",
+            "POST /v1/subscriptions/7/resume",
+            "POST /v1/subscriptions/7/cancel",
+            "POST /v1/subscriptions/7/change-plan",
+        ]
+    );
+    assert_eq!(
+        request_body(&seen[0]),
+        serde_json::json!({"customer_ref": "c", "plan_id": 4, "saved_method_id": 2})
+    );
+    assert_eq!(
+        request_body(&seen[4]),
+        serde_json::json!({"at_period_end": true})
+    );
+    assert_eq!(
+        request_body(&seen[5]),
+        serde_json::json!({"plan_id": 5, "proration": "prorate"})
+    );
+}
+
+#[tokio::test]
+async fn cancel_now_sends_an_empty_body() {
+    let (url, server) = scripted_server(vec![(200, "", SUBSCRIPTION)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    g.cancel_subscription(7, false).await.unwrap();
+    let seen = server.await.unwrap();
+    assert_eq!(request_body(&seen[0]), serde_json::json!({}));
+}
+
+#[tokio::test]
+async fn list_subscriptions_filters_and_follows_the_cursor() {
+    let (url, server) = scripted_server(vec![
+        (200, "x-next-cursor: c1\r\n", SUBSCRIPTION_LIST),
+        (200, "", SUBSCRIPTION_LIST),
+    ])
+    .await;
+    let g = fast(Gateway::new(&url, "k"));
+    let all = g
+        .list_subscriptions(&ListSubscriptions {
+            customer_ref: Some("c".into()),
+            status: Some("active".into()),
+            limit: Some(1),
+        })
+        .collect()
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 2);
+    let seen = server.await.unwrap();
+    assert_eq!(
+        request_line(&seen[0]),
+        "GET /v1/subscriptions?customer_ref=c&status=active&limit=1"
+    );
+    assert!(request_line(&seen[1]).ends_with("&cursor=c1"));
+}
+
+#[tokio::test]
+async fn project_and_rates_use_their_paths() {
+    let (url, server) = scripted_server(vec![
+        (200, "", r#"{"id":1,"name":"n","customer_receipts":true}"#),
+        (200, "", r#"{"btc":{"EUR":1}}"#),
+    ])
+    .await;
+    let g = fast(Gateway::new(&url, "k"));
+    let project = g.get_project().await.unwrap();
+    assert_eq!(
+        (project.id, project.name.as_str(), project.customer_receipts),
+        (1, "n", true)
+    );
+    assert_eq!(g.rates().await.unwrap()["btc"]["EUR"], 1);
+    let seen = server.await.unwrap();
+    assert_eq!(request_line(&seen[0]), "GET /v1/project");
+    assert_eq!(request_line(&seen[1]), "GET /v1/rates");
+}
+
+#[tokio::test]
+async fn a_missing_plan_surfaces_as_a_404_api_error() {
+    let (url, _server) = scripted_server(vec![(404, "", r#"{"error":"not found"}"#)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    let err = g.get_plan(99).await.unwrap_err();
+    assert!(matches!(err, Error::Api { status: 404, .. }));
+}
+
+#[test]
+fn webhook_event_types_cover_billing_deposits_and_withdrawals() {
+    for t in [
+        "subscription.created",
+        "subscription.cancelled",
+        "invoice.paid",
+        "invoice.payment_required",
+        "attempt.received",
+        "withdrawal.completed",
+    ] {
+        assert!(WEBHOOK_EVENT_TYPES.contains(&t), "{t}");
+    }
+}

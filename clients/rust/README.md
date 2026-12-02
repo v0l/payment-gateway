@@ -30,6 +30,26 @@ Amounts are integer minor units. `create_payment` generates an idempotency key, 
 
 Saved methods: `list_saved_methods`, `import_saved_method`, `delete_saved_method`, `charge_saved_method`.
 
+Line items: set `line_items` on `CreatePayment` with `LineItemInput` and the server computes the total.
+
+## Plans and subscriptions
+
+```rust
+let plan = gw.create_plan(&CreatePlan::new("Pro", 1500, "EUR").interval("month")).await?;
+let sub = gw
+    .create_subscription(&CreateSubscription::new("cus-1", plan.id).saved_method(9))
+    .await?;
+
+gw.pause_subscription(sub.id).await?;
+gw.resume_subscription(sub.id).await?;
+gw.change_plan(sub.id, &ChangePlan::new(other_plan.id).prorate()).await?;
+gw.cancel_subscription(sub.id, true).await?;
+
+let all = gw.list_subscriptions(&ListSubscriptions::default()).collect().await?;
+```
+
+`create_plan` and `create_subscription` generate an idempotency key, the `_with_key` variants take yours. Also `get_plan`, `list_plans`, `archive_plan`, `get_subscription`, `get_project` and `rates`. `WEBHOOK_EVENT_TYPES` lists every event type the gateway sends, including `subscription.*`, `invoice.*`, `attempt.received` and `withdrawal.*`.
+
 ## Retries
 
 429 and 5xx are retried with exponential backoff and jitter, honouring `Retry-After`. Without an idempotency key only `GET`, `DELETE` and 429 are retried. Configure with `Gateway::with_retries`.
