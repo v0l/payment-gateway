@@ -31,7 +31,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>[];
+                        "application/json": components["schemas"]["Event"][];
                     };
                 };
                 /** @description Invalid request */
@@ -674,7 +674,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Refund"];
                     };
                 };
                 /** @description Invalid request */
@@ -761,7 +761,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>[];
+                        "application/json": components["schemas"]["Plan"][];
                     };
                 };
                 /** @description Invalid request */
@@ -835,7 +835,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Plan"];
                     };
                 };
                 /** @description Invalid request */
@@ -919,7 +919,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Plan"];
                     };
                 };
                 /** @description Invalid request */
@@ -1007,7 +1007,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Plan"];
                     };
                 };
                 /** @description Invalid request */
@@ -1173,7 +1173,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Rates"];
                     };
                 };
                 /** @description Invalid request */
@@ -1264,7 +1264,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>[];
+                        "application/json": components["schemas"]["Refund"][];
                     };
                 };
                 /** @description Invalid request */
@@ -1515,7 +1515,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": {
+                            deleted?: boolean;
+                        };
                     };
                 };
                 /** @description Invalid request */
@@ -1604,7 +1606,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Payment"];
                     };
                 };
                 /** @description Invalid request */
@@ -1693,7 +1695,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>[];
+                        "application/json": components["schemas"]["Subscription"][];
                     };
                 };
                 /** @description Invalid request */
@@ -1767,7 +1769,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -1851,7 +1853,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -1943,7 +1945,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -2033,7 +2035,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -2119,7 +2121,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -2205,7 +2207,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": Record<string, never>;
+                        "application/json": components["schemas"]["Subscription"];
                     };
                 };
                 /** @description Invalid request */
@@ -2516,6 +2518,10 @@ export interface components {
         Attempt: {
             /** @description Charged amount in minor units (msats for BTC). */
             amount?: number;
+            /** @description Amount before the processing fee, in the payment currency. */
+            base_amount?: number;
+            /** @description Currency of amount. */
+            currency?: string;
             /** @description Everything an API only integrator needs to collect this attempt; the hosted pay page is optional. lightning: bolt11. onchain: address, amount_sats, uri. stripe: session_id and checkout_url (Stripe Checkout, returns to the success_url and cancel_url you supplied). revolut: widget {provider, token, mode, email} to open Revolut's embedded card widget, and checkout_url for Revolut's hosted page. paypal: checkout_url. Fields are only ever added. */
             details?: {
                 address?: string;
@@ -2538,13 +2544,18 @@ export interface components {
                     token?: string;
                 };
             };
+            expires?: string;
             id?: number;
             method?: string;
             /** @description Msats credited to the project balance, set when a platform managed attempt is paid. Never more than was received. */
             net_credited?: number | null;
+            option?: string | null;
+            paid_at?: string | null;
             /** @description Platform fee in msats, set when a platform managed attempt is paid. Rounded up. */
             platform_fee?: number | null;
             platform_managed?: boolean;
+            processing_fee?: number;
+            provider_id?: number;
             status?: string;
         };
         CancelSubscription: {
@@ -2560,7 +2571,7 @@ export interface components {
             proration: "none" | "prorate";
         };
         CreateAttempt: {
-            method?: string;
+            method: string;
             option?: string;
             save_method?: boolean;
         };
@@ -2641,6 +2652,14 @@ export interface components {
                 message: string;
             };
         };
+        /** @description The same object that is posted to webhook endpoints. */
+        Event: {
+            /** @description Unix seconds */
+            created: number;
+            data: Record<string, never>;
+            id: string;
+            type: components["schemas"]["EventType"];
+        };
         /**
          * @description Webhook and /v1/events types. Endpoint filters accept these, a prefix wildcard such as withdrawal.*, or *. withdrawal.* events carry data.withdrawal instead of data.payment. attempt.received carries data.detail with attempt_id, method, txid, reference (txid:vout) and amount in msats, sent once per on-chain output that is seen before it confirms.
          * @enum {string}
@@ -2698,12 +2717,25 @@ export interface components {
             /** @description True when the method runs on a shared platform wallet and settles into the project balance minus the platform fee. */
             platform_managed?: boolean;
         };
+        MethodChoice: {
+            currency?: string;
+            fee?: number;
+            method?: string;
+            name?: string;
+            options?: string[];
+            platform_managed?: boolean;
+            provider_id?: number;
+            total?: number;
+        };
         /** @description Payment view, also the webhook data.payment object. */
         Payment: {
             /** @description Total in minor units: subtotal minus discount plus tax */
             amount?: number;
             attempts?: components["schemas"]["Attempt"][];
+            created?: string;
             currency?: string;
+            customer_ref?: string | null;
+            description?: string | null;
             discount?: {
                 amount?: number;
                 code?: string | null;
@@ -2719,16 +2751,47 @@ export interface components {
              * @default false
              */
             disputed: boolean;
+            expires?: string;
             id?: string;
             line_items?: components["schemas"]["LineItem"][];
+            metadata?: Record<string, never> | null;
+            /** @description Only in the response that creates the payment: the methods the customer can pay with. */
+            methods?: components["schemas"]["MethodChoice"][];
+            paid_at?: string | null;
             pay_url?: string;
             /** @description Public HTML receipt, available once paid */
             receipt_url?: string;
             reference?: string;
+            refunds?: components["schemas"]["Refund"][];
             status?: string;
             /** @description Sum of line amounts, null without line items */
             subtotal?: number | null;
             tax?: number;
+        };
+        Period: {
+            amount?: number;
+            currency?: string;
+            failures?: number;
+            index?: number;
+            paid_at?: string | null;
+            payment_id?: string | null;
+            period_end?: string;
+            period_start?: string;
+            status?: string;
+        };
+        Plan: {
+            active?: boolean;
+            amount?: number;
+            created?: string;
+            currency?: string;
+            description?: string | null;
+            grace_days?: number;
+            id?: number;
+            /** @enum {string} */
+            interval?: "day" | "week" | "month" | "year";
+            interval_count?: number;
+            name?: string;
+            trial_days?: number;
         };
         Project: {
             /** @description When false the gateway sends no email to customers for this project (receipts, payment failed or refund notices). Project owners are still notified of operational events. Set in the console project settings. Defaults to true. */
@@ -2746,6 +2809,23 @@ export interface components {
          * @enum {string}
          */
         ProviderType: "lightning/lnd" | "onchain/lnd" | "stripe/stripe" | "revolut/revolut" | "paypal/paypal" | "fixedfloat/fixedfloat";
+        Rates: {
+            /** @description Price of one BTC by currency code. */
+            btc: Record<string, never>;
+        };
+        Refund: {
+            amount?: number;
+            attempt_id?: number;
+            created?: string;
+            currency?: string;
+            destination?: string | null;
+            error?: string | null;
+            id?: number;
+            manual?: boolean;
+            /** @description Only on GET /refunds. */
+            payment_id?: string;
+            status?: string;
+        };
         /** @description Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409. */
         RefundInput: {
             /** @description Minor units. Omit for the full remaining amount. */
@@ -2761,11 +2841,35 @@ export interface components {
             last4?: string | null;
             provider_id?: number;
         };
+        Subscription: {
+            cancel_at_period_end?: boolean;
+            cancel_reason?: string | null;
+            cancelled_at?: string | null;
+            created?: string;
+            credit?: number;
+            current_period_end?: string;
+            current_period_start?: string;
+            customer_ref?: string;
+            id?: number;
+            next_charge?: string | null;
+            paused_at?: string | null;
+            pay_url?: string | null;
+            payment_id?: string | null;
+            periods?: components["schemas"]["Period"][];
+            plan_id?: number;
+            saved_method_id?: number | null;
+            status?: string;
+            trial_end?: string | null;
+        };
         /** @description Withdrawal view, also the webhook data.withdrawal object. */
         Withdrawal: {
             amount?: number;
+            approved_at?: string | null;
+            approved_by?: number | null;
+            auto_approved?: boolean;
             created?: string;
             currency?: string;
+            destination_id?: number | null;
             destination_kind?: string;
             /** @description Masked destination. */
             destination_label?: string;
@@ -2778,8 +2882,11 @@ export interface components {
             idempotency_key?: string | null;
             max_fee?: number;
             provider_id?: number | null;
+            purpose?: string;
+            requested_by?: number | null;
             /** @enum {string} */
             status?: "requested" | "approved" | "sending" | "completed" | "failed" | "rejected" | "cancelled";
+            tenant_id?: number;
         };
     };
     responses: never;

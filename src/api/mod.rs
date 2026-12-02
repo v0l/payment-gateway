@@ -206,6 +206,23 @@ impl IntoResponse for ApiError {
     }
 }
 
+pub fn v1_route_paths() -> Vec<String> {
+    let debug = format!("{:?}", tenant::router());
+    let table = debug
+        .split("node: Node { paths: {")
+        .nth(1)
+        .and_then(|rest| rest.split("}, fallback_router").next())
+        .unwrap_or("");
+    let mut paths: Vec<String> = table
+        .split("RouteId(")
+        .skip(1)
+        .filter_map(|entry| entry.split('"').nth(1))
+        .map(str::to_string)
+        .collect();
+    paths.sort();
+    paths
+}
+
 pub type ApiResult<T> = Result<axum::Json<T>, ApiError>;
 
 pub fn router(state: AppState) -> Router {

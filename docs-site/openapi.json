@@ -7,6 +7,14 @@
             "description": "Charged amount in minor units (msats for BTC).",
             "type": "integer"
           },
+          "base_amount": {
+            "description": "Amount before the processing fee, in the payment currency.",
+            "type": "integer"
+          },
+          "currency": {
+            "description": "Currency of amount.",
+            "type": "string"
+          },
           "details": {
             "description": "Everything an API only integrator needs to collect this attempt; the hosted pay page is optional. lightning: bolt11. onchain: address, amount_sats, uri. stripe: session_id and checkout_url (Stripe Checkout, returns to the success_url and cancel_url you supplied). revolut: widget {provider, token, mode, email} to open Revolut's embedded card widget, and checkout_url for Revolut's hosted page. paypal: checkout_url. Fields are only ever added.",
             "properties": {
@@ -65,6 +73,9 @@
             },
             "type": "object"
           },
+          "expires": {
+            "type": "string"
+          },
           "id": {
             "type": "integer"
           },
@@ -78,6 +89,18 @@
               "null"
             ]
           },
+          "option": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "platform_fee": {
             "description": "Platform fee in msats, set when a platform managed attempt is paid. Rounded up.",
             "type": [
@@ -87,6 +110,12 @@
           },
           "platform_managed": {
             "type": "boolean"
+          },
+          "processing_fee": {
+            "type": "integer"
+          },
+          "provider_id": {
+            "type": "integer"
           },
           "status": {
             "type": "string"
@@ -134,6 +163,9 @@
             "type": "boolean"
           }
         },
+        "required": [
+          "method"
+        ],
         "type": "object"
       },
       "CreatePayment": {
@@ -337,6 +369,31 @@
         ],
         "type": "object"
       },
+      "Event": {
+        "description": "The same object that is posted to webhook endpoints.",
+        "properties": {
+          "created": {
+            "description": "Unix seconds",
+            "type": "integer"
+          },
+          "data": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "created",
+          "data"
+        ],
+        "type": "object"
+      },
       "EventType": {
         "description": "Webhook and /v1/events types. Endpoint filters accept these, a prefix wildcard such as withdrawal.*, or *. withdrawal.* events carry data.withdrawal instead of data.payment. attempt.received carries data.detail with attempt_id, method, txid, reference (txid:vout) and amount in msats, sent once per on-chain output that is seen before it confirms.",
         "enum": [
@@ -525,6 +582,38 @@
         },
         "type": "object"
       },
+      "MethodChoice": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "fee": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "platform_managed": {
+            "type": "boolean"
+          },
+          "provider_id": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Payment": {
         "description": "Payment view, also the webhook data.payment object.",
         "properties": {
@@ -538,8 +627,23 @@
             },
             "type": "array"
           },
+          "created": {
+            "type": "string"
+          },
           "currency": {
             "type": "string"
+          },
+          "customer_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "discount": {
             "properties": {
@@ -582,6 +686,9 @@
             "description": "True while a chargeback or dispute is open. The status itself does not change.",
             "type": "boolean"
           },
+          "expires": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -590,6 +697,25 @@
               "$ref": "#/components/schemas/LineItem"
             },
             "type": "array"
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "methods": {
+            "description": "Only in the response that creates the payment: the methods the customer can pay with.",
+            "items": {
+              "$ref": "#/components/schemas/MethodChoice"
+            },
+            "type": "array"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "pay_url": {
             "type": "string"
@@ -600,6 +726,12 @@
           },
           "reference": {
             "type": "string"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/Refund"
+            },
+            "type": "array"
           },
           "status": {
             "type": "string"
@@ -612,6 +744,91 @@
             ]
           },
           "tax": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Period": {
+        "properties": {
+          "amount": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": "string"
+          },
+          "period_start": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Plan": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grace_days": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "interval": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "interval_count": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trial_days": {
             "type": "integer"
           }
         },
@@ -659,6 +876,60 @@
           "fixedfloat/fixedfloat"
         ],
         "type": "string"
+      },
+      "Rates": {
+        "properties": {
+          "btc": {
+            "description": "Price of one BTC by currency code.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "btc"
+        ],
+        "type": "object"
+      },
+      "Refund": {
+        "properties": {
+          "amount": {
+            "type": "integer"
+          },
+          "attempt_id": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "payment_id": {
+            "description": "Only on GET /refunds.",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
       },
       "RefundInput": {
         "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.",
@@ -711,17 +982,124 @@
         },
         "type": "object"
       },
+      "Subscription": {
+        "properties": {
+          "cancel_at_period_end": {
+            "type": "boolean"
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "integer"
+          },
+          "current_period_end": {
+            "type": "string"
+          },
+          "current_period_start": {
+            "type": "string"
+          },
+          "customer_ref": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "next_charge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pay_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": "array"
+          },
+          "plan_id": {
+            "type": "integer"
+          },
+          "saved_method_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "trial_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Withdrawal": {
         "description": "Withdrawal view, also the webhook data.withdrawal object.",
         "properties": {
           "amount": {
             "type": "integer"
           },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "auto_approved": {
+            "type": "boolean"
+          },
           "created": {
             "type": "string"
           },
           "currency": {
             "type": "string"
+          },
+          "destination_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "destination_kind": {
             "type": "string"
@@ -773,6 +1151,15 @@
               "null"
             ]
           },
+          "purpose": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "status": {
             "enum": [
               "requested",
@@ -784,6 +1171,9 @@
               "cancelled"
             ],
             "type": "string"
+          },
+          "tenant_id": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -842,7 +1232,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/Event"
                   },
                   "type": "array"
                 }
@@ -1554,7 +1944,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Refund"
                 }
               }
             },
@@ -1650,7 +2040,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/Plan"
                   },
                   "type": "array"
                 }
@@ -1743,7 +2133,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Plan"
                 }
               }
             },
@@ -1827,7 +2217,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Plan"
                 }
               }
             },
@@ -1911,7 +2301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Plan"
                 }
               }
             },
@@ -2061,7 +2451,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Rates"
                 }
               }
             },
@@ -2173,7 +2563,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/Refund"
                   },
                   "type": "array"
                 }
@@ -2464,6 +2854,11 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
                   "type": "object"
                 }
               }
@@ -2558,7 +2953,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Payment"
                 }
               }
             },
@@ -2670,7 +3065,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/Subscription"
                   },
                   "type": "array"
                 }
@@ -2763,7 +3158,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },
@@ -2847,7 +3242,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },
@@ -2941,7 +3336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },
@@ -3035,7 +3430,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },
@@ -3119,7 +3514,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },
@@ -3203,7 +3598,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             },

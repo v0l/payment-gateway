@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 pub mod console;
+pub mod schema;
 
 pub const ADMIN: &str = "admin-token-admin-token-admin";
 
