@@ -294,8 +294,9 @@ export class Gateway {
     return (await this.send("POST", `/v1/payments/${encodeURIComponent(id)}/cancel`, {})).json;
   }
 
-  async refundPayment(id: string, input: RefundInput = {}): Promise<Refund> {
-    return (await this.send("POST", `/v1/payments/${encodeURIComponent(id)}/refund`, input)).json;
+  async refundPayment(id: string, input: RefundInput = {}, options: { idempotencyKey?: string } = {}): Promise<Refund> {
+    const key = options.idempotencyKey ?? newIdempotencyKey();
+    return (await this.send("POST", `/v1/payments/${encodeURIComponent(id)}/refund`, input, { ...options, idempotencyKey: key })).json;
   }
 
   listPaymentsPage(params: ListPaymentsParams = {}): Promise<Page<Payment>> {

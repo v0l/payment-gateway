@@ -8,9 +8,10 @@ pub async fn insert_refund<'e, E: Executor<'e, Database = MySql>>(
     charge_amount: u64,
     currency: &str,
     destination: Option<&str>,
+    idempotency: Option<(&str, &str)>,
 ) -> Result<u64> {
     let r = sqlx::query(
-        "insert into refund (payment_id, attempt_id, amount, charge_amount, currency, destination, status, created) values (?, ?, ?, ?, ?, ?, 'pending', ?)",
+        "insert into refund (payment_id, attempt_id, amount, charge_amount, currency, destination, status, created, idempotency_key, request_hash) values (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
     )
     .bind(&payment_id[..])
     .bind(attempt_id)
@@ -19,9 +20,25 @@ pub async fn insert_refund<'e, E: Executor<'e, Database = MySql>>(
     .bind(currency)
     .bind(destination)
     .bind(Utc::now())
+    .bind(idempotency.map(|i| i.0))
+    .bind(idempotency.map(|i| i.1))
     .execute(ex)
     .await?;
     Ok(r.last_insert_id())
+}
+
+pub async fn refund_by_idempotency<'e, E: Executor<'e, Database = MySql>>(
+    ex: E,
+    payment_id: &PaymentId,
+    key: &str,
+) -> Result<Option<(u64, Option<String>)>> {
+    Ok(sqlx::query_as(
+        "select id, request_hash from refund where payment_id = ? and idempotency_key = ?",
+    )
+    .bind(&payment_id[..])
+    .bind(key)
+    .fetch_optional(ex)
+    .await?)
 }
 
 pub async fn finish_refund<'e, E: Executor<'e, Database = MySql>>(

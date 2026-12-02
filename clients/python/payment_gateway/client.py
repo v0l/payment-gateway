@@ -148,8 +148,9 @@ class Gateway:
     def cancel_payment(self, payment_id: str) -> dict:
         return self._send("POST", f"/v1/payments/{urllib.parse.quote(payment_id)}/cancel", {})[0]
 
-    def refund_payment(self, payment_id: str, **fields) -> dict:
-        return self._send("POST", f"/v1/payments/{urllib.parse.quote(payment_id)}/refund", fields)[0]
+    def refund_payment(self, payment_id: str, idempotency_key: Optional[str] = None, **fields) -> dict:
+        key = idempotency_key or new_idempotency_key()
+        return self._send("POST", f"/v1/payments/{urllib.parse.quote(payment_id)}/refund", fields, key)[0]
 
     def list_payments_page(self, **params) -> Tuple[list, Optional[str]]:
         return self._page("/v1/payments", params)

@@ -76,6 +76,7 @@ impl Service {
             charge,
             &attempt.charge_currency,
             None,
+            None,
         )
         .await?;
         db::finish_refund(&mut *tx, refund_id, "completed", Some(external_id), None).await?;

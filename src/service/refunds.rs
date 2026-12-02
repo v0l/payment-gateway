@@ -1,4 +1,14 @@
 use super::*;
+use sha2::Digest;
+
+fn refund_request_hash(input: &RefundInput) -> String {
+    let canonical = json!({
+        "amount": input.amount,
+        "destination": input.destination.as_deref().map(str::trim),
+        "attempt_id": input.attempt_id,
+    });
+    hex::encode(sha2::Sha256::digest(canonical.to_string().as_bytes()))
+}
 
 impl Service {
     pub async fn refund(
@@ -6,12 +16,35 @@ impl Service {
         tenant: &Tenant,
         id: &PaymentId,
         input: RefundInput,
+        idempotency_key: Option<&str>,
     ) -> Result<RefundView> {
+        if let Some(k) = idempotency_key
+            && (k.is_empty() || k.len() > 128)
+        {
+            return Err(Error::Invalid(
+                "Idempotency-Key must be 1-128 characters".into(),
+            ));
+        }
+        let hash = refund_request_hash(&input);
         self.payment_for_tenant(tenant, id).await?;
         let mut tx = self.pool.begin().await?;
         let p = db::lock_payment(&mut *tx, id)
             .await?
             .ok_or(Error::NotFound)?;
+        if let Some(k) = idempotency_key
+            && let Some((existing, stored)) = db::refund_by_idempotency(&mut *tx, id, k).await?
+        {
+            if stored.as_deref() != Some(hash.as_str()) {
+                return Err(Error::Conflict(
+                    "Idempotency-Key was used with different parameters".into(),
+                ));
+            }
+            drop(tx);
+            let row = db::get_refund(&self.pool, existing)
+                .await?
+                .ok_or(Error::NotFound)?;
+            return Ok((&row).into());
+        }
         if !matches!(p.status.as_str(), "paid" | "partially_refunded") {
             return Err(Error::Conflict(format!("payment is {}", p.status)));
         }
@@ -52,6 +85,7 @@ impl Service {
             charge,
             &attempt.charge_currency,
             input.destination.as_deref(),
+            idempotency_key.map(|k| (k, hash.as_str())),
         )
         .await;
         let refund_id = match refund_id {

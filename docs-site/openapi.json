@@ -661,6 +661,7 @@
         "type": "string"
       },
       "RefundInput": {
+        "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.",
         "properties": {
           "amount": {
             "description": "Minor units. Omit for the full remaining amount.",

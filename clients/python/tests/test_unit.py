@@ -136,6 +136,16 @@ class ClientTests(unittest.TestCase):
             gw.cancel_payment("p")
         self.assertEqual(len(calls), 1)
 
+    def test_refund_sends_key_and_reuses_it_on_retry(self):
+        gw, calls, _ = self.make([(500, {"error": "x"}, {}), (200, {"id": 1}, {})])
+        gw.refund_payment("p", amount=100)
+        keys = [c[2]["idempotency-key"] for c in calls]
+        self.assertTrue(keys[0])
+        self.assertEqual(keys[0], keys[1])
+        gw, calls, _ = self.make([(200, {"id": 1}, {})])
+        gw.refund_payment("p", idempotency_key="mine", amount=100)
+        self.assertEqual(calls[0][2]["idempotency-key"], "mine")
+
     def test_network_error_retried_for_get(self):
         gw, calls, _ = self.make([NetworkError("down"), (200, {"id": "p"}, {})])
         self.assertEqual(gw.get_payment("p")["id"], "p")

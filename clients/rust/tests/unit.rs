@@ -141,6 +141,37 @@ async fn retries_429_and_5xx_with_the_same_idempotency_key() {
 }
 
 #[tokio::test]
+async fn refund_sends_one_key_and_reuses_it_on_retry() {
+    let body = r#"{"id":7,"attempt_id":1,"amount":100,"currency":"EUR","status":"completed"}"#;
+    let (url, server) =
+        scripted_server(vec![(503, "", r#"{"error":"down"}"#), (200, "", body)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    let r = g
+        .refund_payment(
+            "p1",
+            &RefundInput {
+                amount: Some(100),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.id, 7);
+    let seen = server.await.unwrap();
+    let keys: Vec<_> = seen
+        .iter()
+        .map(|r| {
+            r.lines()
+                .find(|l| l.to_lowercase().starts_with("idempotency-key"))
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+}
+
+#[tokio::test]
 async fn api_error_exposes_code_and_field_without_retrying_4xx() {
     let body = r#"{"error":"bad","error_detail":{"code":"invalid_request","message":"bad","field":"amount"}}"#;
     let (url, server) = scripted_server(vec![(400, "", body)]).await;

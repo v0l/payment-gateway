@@ -155,7 +155,7 @@ pub(super) async fn refund_payment(
         .details(json!({"amount": input.amount, "attempt_id": input.attempt_id}))
         .record(s.pool(), &origin)
         .await;
-    let outcome = s.service.refund(&t, &pid, input).await;
+    let outcome = s.service.refund(&t, &pid, input, None).await;
     let details = match &outcome {
         Ok(r) => {
             json!({"refund_id": r.id, "status": r.status, "amount": r.amount, "currency": r.currency})

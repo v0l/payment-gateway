@@ -1,7 +1,7 @@
 use crate::types::*;
 use reqwest::{Method, StatusCode};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::Value;
 use std::marker::PhantomData;
 use std::time::Duration;
@@ -279,11 +279,21 @@ impl Gateway {
     }
 
     pub async fn refund_payment(&self, id: &str, input: &RefundInput) -> Result<Refund, Error> {
+        self.refund_payment_with_key(id, input, &new_idempotency_key())
+            .await
+    }
+
+    pub async fn refund_payment_with_key(
+        &self,
+        id: &str,
+        input: &RefundInput,
+        key: &str,
+    ) -> Result<Refund, Error> {
         self.call(
             Method::POST,
             &format!("/v1/payments/{id}/refund"),
             Some(input),
-            None,
+            Some(key),
         )
         .await
     }

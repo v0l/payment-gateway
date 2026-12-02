@@ -382,10 +382,15 @@ async fn refund_payment(
     auth: TenantAuth,
     State(s): State<AppState>,
     Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
     Json(input): Json<RefundInput>,
 ) -> ApiResult<RefundView> {
     let t = auth.require(SCOPE_REFUNDS_WRITE)?;
-    Ok(Json(s.service.refund(&t, &pid(&id)?, input).await?))
+    Ok(Json(
+        s.service
+            .refund(&t, &pid(&id)?, input, idempotency(&headers).as_deref())
+            .await?,
+    ))
 }
 
 #[derive(Serialize)]

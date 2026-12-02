@@ -4,6 +4,7 @@
 <pre><code class="language-sh">curl -X POST &quot;$GW/v1/payments/$ID/refund&quot; \
   -H &quot;Authorization: Bearer $KEY&quot; -H &quot;Content-Type: application/json&quot; \
   -d '{&quot;amount&quot;:500,&quot;destination&quot;:&quot;lnbc...&quot;}'</code></pre>
+<p>Send an <code>Idempotency-Key</code> header (1 to 128 characters) so a retried request cannot refund twice. Repeating the key with the same amount, destination and attempt returns the stored refund with status 200 and sends nothing to the provider again, even when the first attempt failed. Reusing the key with different parameters returns 409. The clients generate a key for you and reuse it across retries.</p>
 <p>Lightning and on-chain refunds need a <code>destination</code> (an invoice or an address) because the gateway cannot know where the payer's funds should go. Card refunds go back to the card. The payment becomes <code>partially_refunded</code> and then <code>refunded</code>. A refund that the provider rejects is recorded as failed and can be retried. You receive <code>refund.completed</code> or <code>refund.failed</code>. List refunds with <code>GET /v1/refunds</code>.</p>
 <h2 id="saved-methods">Saved methods</h2>
 <p>A customer can save a card so later payments are charged without them present.</p>

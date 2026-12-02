@@ -264,7 +264,7 @@ GET    /admin/deliveries?undelivered=1       POST /admin/deliveries/{id}/replay
 
 Platform managed methods (shared Lightning and on-chain wallets, enabled per project in the console) show `platform_managed: true` on `/v1/methods` and on attempts. Paid attempts carry `platform_fee` and `net_credited` (msats), also in the `payment.paid` webhook `detail`. The net is held as the project balance. Refunds of these payments are debited from that balance and refused when it is too low. See DESIGN.md, "Shared platform providers".
 
-Lightning refunds need a bolt11 invoice with an amount, on-chain refunds an address. Card refunds go back to the card.
+Lightning refunds need a bolt11 invoice with an amount, on-chain refunds an address. Card refunds go back to the card. `POST /v1/payments/{id}/refund` accepts an optional `Idempotency-Key` header (1 to 128 characters, scoped to the payment): the same key and parameters replays the stored refund (200, including a failed one) without a new row, provider call or ledger posting, and different parameters return 409.
 
 ### On-chain from your own xpub
 

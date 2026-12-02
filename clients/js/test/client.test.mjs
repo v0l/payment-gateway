@@ -62,6 +62,20 @@ test("does not retry a non-idempotent post on 500", async () => {
   assert.equal(f.calls.length, 1);
 });
 
+test("refund sends an idempotency key and reuses it across retries", async () => {
+  const { gw, f } = client([
+    { status: 500, body: { error: "x" } },
+    { status: 200, body: { id: 1 } },
+  ]);
+  await gw.refundPayment("p", { amount: 100 });
+  const keys = f.calls.map((c) => c.init.headers["idempotency-key"]);
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+  const { gw: gw2, f: f2 } = client([{ status: 200, body: { id: 1 } }]);
+  await gw2.refundPayment("p", { amount: 100 }, { idempotencyKey: "mine" });
+  assert.equal(f2.calls[0].init.headers["idempotency-key"], "mine");
+});
+
 test("pagination iterator follows x-next-cursor", async () => {
   const { gw, f } = client([
     { status: 200, body: [{ id: "a" }], headers: { "x-next-cursor": "c1" } },

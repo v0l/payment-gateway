@@ -2746,6 +2746,7 @@ export interface components {
          * @enum {string}
          */
         ProviderType: "lightning/lnd" | "onchain/lnd" | "stripe/stripe" | "revolut/revolut" | "paypal/paypal" | "fixedfloat/fixedfloat";
+        /** @description Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409. */
         RefundInput: {
             /** @description Minor units. Omit for the full remaining amount. */
             amount?: number;

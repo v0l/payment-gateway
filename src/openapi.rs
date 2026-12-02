@@ -550,7 +550,7 @@ pub fn spec() -> Value {
                     "provider_id": {"type": ["integer", "null"]},
                     "created": {"type": "string"}, "finished_at": {"type": ["string", "null"]}
                 }},
-                "RefundInput": {"type": "object", "properties": {"amount": {"type": "integer", "description": "Minor units. Omit for the full remaining amount."}, "destination": {"type": "string"}}}
+                "RefundInput": {"type": "object", "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.", "properties": {"amount": {"type": "integer", "description": "Minor units. Omit for the full remaining amount."}, "destination": {"type": "string"}}}
             }
         }
     })
