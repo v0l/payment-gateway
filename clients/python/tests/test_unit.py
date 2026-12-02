@@ -9,6 +9,7 @@ from payment_gateway import (  # noqa: E402
     Gateway,
     GatewayError,
     NetworkError,
+    WEBHOOK_EVENT_TYPES,
     WebhookVerificationError,
     sign_webhook,
     verify_webhook,
@@ -154,6 +155,95 @@ class ClientTests(unittest.TestCase):
         gw, calls, _ = self.make([(200, [{"id": "a"}], {"x-next-cursor": "c1"}), (200, [{"id": "b"}], {})])
         self.assertEqual([p["id"] for p in gw.list_payments(limit=1)], ["a", "b"])
         self.assertIn("cursor=c1", calls[1][1])
+
+    def sent(self, calls, i=0):
+        method, url, headers, body = calls[i]
+        return method, url.replace("http://gw", ""), headers, (json.loads(body) if body else None)
+
+    def test_plan_methods(self):
+        gw, calls, _ = self.make([(201, {"id": 1}, {}), (200, {"id": 1}, {}), (200, {"id": 1}, {})])
+        gw.create_plan(idempotency_key="k1", name="Pro", amount=1500, currency="EUR", interval="month")
+        gw.get_plan(1)
+        gw.archive_plan(1)
+        m, p, h, b = self.sent(calls, 0)
+        self.assertEqual((m, p, h["idempotency-key"]), ("POST", "/v1/plans", "k1"))
+        self.assertEqual(b, {"name": "Pro", "amount": 1500, "currency": "EUR", "interval": "month"})
+        self.assertEqual(self.sent(calls, 1)[:2], ("GET", "/v1/plans/1"))
+        self.assertEqual(self.sent(calls, 2)[:2], ("POST", "/v1/plans/1/archive"))
+
+    def test_create_calls_generate_a_key(self):
+        gw, calls, _ = self.make([(201, {"id": 1}, {}), (201, {"id": 1}, {})])
+        gw.create_plan(name="P", amount=1, currency="EUR")
+        gw.create_subscription(customer_ref="c", plan_id=1)
+        self.assertTrue(calls[0][2]["idempotency-key"])
+        self.assertTrue(calls[1][2]["idempotency-key"])
+
+    def test_subscription_methods(self):
+        gw, calls, _ = self.make([(200, {"id": 7}, {})] * 6)
+        gw.create_subscription(customer_ref="c", plan_id=1, saved_method_id=2)
+        gw.get_subscription(7)
+        gw.pause_subscription(7)
+        gw.resume_subscription(7)
+        gw.cancel_subscription(7, at_period_end=True)
+        gw.change_plan(7, 2, proration="prorate")
+        seen = [self.sent(calls, i) for i in range(6)]
+        self.assertEqual(
+            [s[:2] for s in seen],
+            [
+                ("POST", "/v1/subscriptions"),
+                ("GET", "/v1/subscriptions/7"),
+                ("POST", "/v1/subscriptions/7/pause"),
+                ("POST", "/v1/subscriptions/7/resume"),
+                ("POST", "/v1/subscriptions/7/cancel"),
+                ("POST", "/v1/subscriptions/7/change-plan"),
+            ],
+        )
+        self.assertEqual(seen[0][3], {"customer_ref": "c", "plan_id": 1, "saved_method_id": 2})
+        self.assertEqual(seen[4][3], {"at_period_end": True})
+        self.assertEqual(seen[5][3], {"plan_id": 2, "proration": "prorate"})
+
+    def test_cancel_now_sends_an_empty_body(self):
+        gw, calls, _ = self.make([(200, {"id": 7}, {})])
+        gw.cancel_subscription(7)
+        self.assertEqual(self.sent(calls)[3], {})
+
+    def test_list_subscriptions_filters_and_pages(self):
+        gw, calls, _ = self.make([(200, [{"id": 1}], {"x-next-cursor": "c1"}), (200, [{"id": 2}], {}), (200, [], {})])
+        ids = [s["id"] for s in gw.list_subscriptions(customer_ref="c", status="active", limit=1)]
+        self.assertEqual(ids, [1, 2])
+        self.assertTrue(calls[0][1].endswith("/v1/subscriptions?customer_ref=c&status=active&limit=1"))
+        self.assertIn("cursor=c1", calls[1][1])
+        list(gw.list_plans())
+        self.assertTrue(calls[2][1].endswith("/v1/plans"))
+
+    def test_project_rates_and_import(self):
+        gw, calls, _ = self.make([(200, {"id": 1}, {}), (200, {"btc": {}}, {}), (200, {"id": 9}, {})])
+        gw.get_project()
+        gw.rates()
+        gw.import_saved_method(customer_ref="c", provider_id=3, external_customer_id="cus", external_id="pm")
+        self.assertEqual(self.sent(calls, 0)[:2], ("GET", "/v1/project"))
+        self.assertEqual(self.sent(calls, 1)[:2], ("GET", "/v1/rates"))
+        self.assertEqual(self.sent(calls, 2)[:2], ("POST", "/v1/saved-methods"))
+        self.assertEqual(
+            self.sent(calls, 2)[3],
+            {"customer_ref": "c", "provider_id": 3, "external_customer_id": "cus", "external_id": "pm"},
+        )
+
+    def test_missing_plan_is_a_404_gateway_error(self):
+        gw, _, _ = self.make([(404, {"error": "not found"}, {})])
+        with self.assertRaises(GatewayError) as ctx:
+            gw.get_plan(99)
+        self.assertEqual(ctx.exception.status, 404)
+
+    def test_create_payment_sends_line_items_without_amount(self):
+        gw, calls, _ = self.make([(201, {"id": "p"}, {})])
+        items: list = [{"name": "a", "unit_amount": 100, "quantity": 2}, {"name": "b", "unit_amount": 50}]
+        gw.create_payment(currency="EUR", line_items=items)
+        self.assertEqual(self.sent(calls)[3], {"currency": "EUR", "line_items": items})
+
+    def test_webhook_event_types_cover_billing_deposits_and_withdrawals(self):
+        for t in ("subscription.created", "subscription.cancelled", "invoice.paid", "invoice.payment_required", "attempt.received", "withdrawal.completed"):
+            self.assertIn(t, WEBHOOK_EVENT_TYPES)
 
 
 if __name__ == "__main__":

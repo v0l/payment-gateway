@@ -113,6 +113,59 @@ class Conformance(unittest.TestCase):
         self.assertEqual(bad.exception.status, 400)
         self.assertEqual(list(gw.list_withdrawals()), [])
 
+        customer = f"cust-{reference}"
+        card = dict(
+            customer_ref=customer,
+            provider_id=int(env["GATEWAY_CARD_PROVIDER_ID"]),
+            external_customer_id=f"cus_{reference}",
+            external_id=f"pm_{reference}",
+            brand="visa",
+            last4="4242",
+        )
+        saved = gw.import_saved_method(**card)
+        self.assertEqual(gw.import_saved_method(**card)["id"], saved["id"])
+        self.assertEqual([m["id"] for m in gw.list_saved_methods(customer_ref=customer)], [saved["id"]])
+
+        itemised = gw.create_payment(
+            currency="EUR",
+            line_items=[{"name": "Widget", "unit_amount": 700, "quantity": 2}, {"name": "Setup", "unit_amount": 300}],
+        )
+        self.assertEqual(itemised["amount"], 1700)
+        self.assertEqual(len(gw.get_payment(itemised["id"])["line_items"]), 2)
+
+        plan = gw.create_plan(name=f"plan-{reference}", amount=1500, currency="EUR", interval="month")
+        other_plan = gw.create_plan(name=f"plan-b-{reference}", amount=2500, currency="EUR", interval="month")
+        self.assertTrue(plan["active"])
+        self.assertEqual(gw.get_plan(plan["id"])["name"], plan["name"])
+        plan_ids = [p["id"] for p in gw.list_plans(limit=1)]
+        self.assertIn(plan["id"], plan_ids)
+        self.assertIn(other_plan["id"], plan_ids)
+
+        sub = gw.create_subscription(customer_ref=customer, plan_id=plan["id"], saved_method_id=saved["id"])
+        self.assertEqual(sub["status"], "active")
+        self.assertEqual(gw.pause_subscription(sub["id"])["status"], "paused")
+        self.assertEqual(gw.resume_subscription(sub["id"])["status"], "active")
+        self.assertEqual(gw.change_plan(sub["id"], other_plan["id"])["plan_id"], other_plan["id"])
+        second = gw.create_subscription(customer_ref=customer, plan_id=plan["id"], saved_method_id=saved["id"])
+        listed = sorted(s["id"] for s in gw.list_subscriptions(customer_ref=customer, limit=1))
+        self.assertEqual(listed, sorted([sub["id"], second["id"]]))
+        self.assertEqual(gw.cancel_subscription(sub["id"])["status"], "cancelled")
+        self.assertTrue(gw.cancel_subscription(second["id"], at_period_end=True)["cancel_at_period_end"])
+        self.assertFalse(gw.archive_plan(other_plan["id"])["active"])
+
+        self.assertEqual(gw.get_project()["id"], int(env["GATEWAY_TENANT_ID"]))
+        self.assertIn("btc", gw.rates())
+
+        other = Gateway(url, env["GATEWAY_OTHER_API_KEY"])
+        for call in (
+            lambda: other.get_plan(plan["id"]),
+            lambda: other.get_subscription(sub["id"]),
+            lambda: other.pause_subscription(second["id"]),
+        ):
+            with self.assertRaises(GatewayError) as missing:
+                call()
+            self.assertEqual(missing.exception.status, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
