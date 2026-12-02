@@ -68,12 +68,26 @@ provider="$(curl -fs -X POST "$url/admin/tenants/$tenant_id/providers" \
   -d '{"method":"lightning","provider_type":"mock","name":"mock lightning","config":{"secret":"mock-secret"}}')"
 provider_id="$(printf '%s' "$provider" | sed -E 's/.*"id":([0-9]+).*/\1/')"
 
+card="$(curl -fs -X POST "$url/admin/tenants/$tenant_id/providers" \
+  -H "authorization: Bearer $admin_token" \
+  -H 'content-type: application/json' \
+  -d '{"method":"stripe","provider_type":"mock","name":"mock card","config":{"secret":"mock-secret"}}')"
+card_provider_id="$(printf '%s' "$card" | sed -E 's/.*"id":([0-9]+).*/\1/')"
+
+other="$(curl -fs -X POST "$url/admin/tenants" \
+  -H "authorization: Bearer $admin_token" \
+  -H 'content-type: application/json' \
+  -d '{"name":"other test tenant"}')"
+other_api_key="$(printf '%s' "$other" | sed -E 's/.*"api_key":"([^"]+)".*/\1/')"
+
 cat >"$state/env" <<ENV
 GATEWAY_URL=$url
 GATEWAY_ADMIN_TOKEN=$admin_token
 GATEWAY_API_KEY=$api_key
 GATEWAY_TENANT_ID=$tenant_id
 GATEWAY_PROVIDER_ID=$provider_id
+GATEWAY_CARD_PROVIDER_ID=$card_provider_id
+GATEWAY_OTHER_API_KEY=$other_api_key
 GATEWAY_WEBHOOK_SECRET=$webhook_secret
 GATEWAY_MOCK_SECRET=mock-secret
 ENV

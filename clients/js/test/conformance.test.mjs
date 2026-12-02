@@ -113,4 +113,57 @@ test("conformance", { skip }, async (t) => {
   const withdrawals = [];
   for await (const w of gw.listWithdrawals()) withdrawals.push(w.id);
   assert.deepEqual(withdrawals, []);
+
+  const cardProvider = Number(env("GATEWAY_CARD_PROVIDER_ID"));
+  const customer = `cust-${reference}`;
+  const card = { customer_ref: customer, provider_id: cardProvider, external_customer_id: `cus_${reference}`, external_id: `pm_${reference}`, brand: "visa", last4: "4242" };
+  const saved = await gw.importSavedMethod(card);
+  const savedAgain = await gw.importSavedMethod(card);
+  assert.equal(savedAgain.id, saved.id);
+  const savedRows = [];
+  for await (const m of gw.listSavedMethods({ customer_ref: customer })) savedRows.push(m.id);
+  assert.deepEqual(savedRows, [saved.id]);
+
+  const itemised = await gw.createPayment({
+    currency: "EUR",
+    line_items: [
+      { name: "Widget", unit_amount: 700, quantity: 2 },
+      { name: "Setup", unit_amount: 300 },
+    ],
+  });
+  assert.equal(itemised.amount, 1700);
+  assert.equal((await gw.getPayment(itemised.id)).line_items.length, 2);
+
+  const plan = await gw.createPlan({ name: `plan-${reference}`, amount: 1500, currency: "EUR", interval: "month" });
+  const otherPlan = await gw.createPlan({ name: `plan-b-${reference}`, amount: 2500, currency: "EUR", interval: "month" });
+  assert.equal(plan.active, true);
+  assert.equal((await gw.getPlan(plan.id)).name, plan.name);
+  const planIds = [];
+  for await (const p of gw.listPlans({ limit: 1 })) planIds.push(p.id);
+  assert.ok(planIds.includes(plan.id) && planIds.includes(otherPlan.id));
+
+  const sub = await gw.createSubscription({ customer_ref: customer, plan_id: plan.id, saved_method_id: saved.id });
+  assert.equal(sub.status, "active");
+  assert.equal((await gw.pauseSubscription(sub.id)).status, "paused");
+  assert.equal((await gw.resumeSubscription(sub.id)).status, "active");
+  const changed = await gw.changePlan(sub.id, { plan_id: otherPlan.id });
+  assert.equal(changed.plan_id, otherPlan.id);
+  const second = await gw.createSubscription({ customer_ref: customer, plan_id: plan.id, saved_method_id: saved.id });
+  const subIds = [];
+  for await (const s of gw.listSubscriptions({ customer_ref: customer, limit: 1 })) subIds.push(s.id);
+  assert.deepEqual(subIds.sort(), [sub.id, second.id].sort());
+  const cancelled = await gw.cancelSubscription(sub.id);
+  assert.equal(cancelled.status, "cancelled");
+  const atEnd = await gw.cancelSubscription(second.id, { at_period_end: true });
+  assert.equal(atEnd.cancel_at_period_end, true);
+  assert.equal((await gw.archivePlan(otherPlan.id)).active, false);
+
+  const project = await gw.getProject();
+  assert.equal(project.id, Number(env("GATEWAY_TENANT_ID")));
+  assert.ok("btc" in (await gw.rates()));
+
+  const other = new Gateway({ baseUrl: url, apiKey: env("GATEWAY_OTHER_API_KEY") });
+  await assert.rejects(other.getPlan(plan.id), (e) => e instanceof GatewayError && e.status === 404);
+  await assert.rejects(other.getSubscription(sub.id), (e) => e instanceof GatewayError && e.status === 404);
+  await assert.rejects(other.pauseSubscription(second.id), (e) => e instanceof GatewayError && e.status === 404);
 });

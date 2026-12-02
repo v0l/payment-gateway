@@ -27,7 +27,35 @@ for await (const p of gw.listPayments({ status: "paid", limit: 50 })) {
 
 Amounts are integer minor units. `createPayment` and `chargeSavedMethod` always send an `Idempotency-Key`; one is generated if you do not pass it, and the same key is reused across retries.
 
-Saved methods: `listSavedMethods()`, `deleteSavedMethod(id)`, `chargeSavedMethod(id, input)`.
+Saved methods: `listSavedMethods()`, `importSavedMethod(input)`, `deleteSavedMethod(id)`, `chargeSavedMethod(id, input)`.
+
+Line items: pass `line_items` instead of `amount` and the server computes the total.
+
+```ts
+await gw.createPayment({
+  currency: "EUR",
+  line_items: [
+    { name: "Widget", unit_amount: 700, quantity: 2 },
+    { name: "Setup", unit_amount: 300 },
+  ],
+});
+```
+
+## Plans and subscriptions
+
+```ts
+const plan = await gw.createPlan({ name: "Pro", amount: 1500, currency: "EUR", interval: "month" });
+const sub = await gw.createSubscription({ customer_ref: "cus-1", plan_id: plan.id, saved_method_id: 9 });
+
+await gw.pauseSubscription(sub.id);
+await gw.resumeSubscription(sub.id);
+await gw.changePlan(sub.id, { plan_id: otherPlan.id, proration: "prorate" });
+await gw.cancelSubscription(sub.id, { at_period_end: true });
+
+for await (const s of gw.listSubscriptions({ customer_ref: "cus-1" })) console.log(s.status);
+```
+
+`createPlan` and `createSubscription` send an `Idempotency-Key`. Also `getPlan`, `listPlans`, `archivePlan`, `getSubscription`, `getProject()` and `rates()`. `WEBHOOK_EVENT_TYPES` lists every event type the gateway sends, including `subscription.*`, `invoice.*`, `attempt.received` and `withdrawal.*`.
 
 ## Retries
 
