@@ -5,11 +5,17 @@ A customer sees the methods you have turned on for the project, and nothing else
 | Method | Provider | What the customer gets | Notes |
 | --- | --- | --- | --- |
 | `lightning` | Your LND node, or the platform node | A bolt11 invoice and a QR code | Settles instantly. |
-| `onchain` | Your LND node, or the platform wallet | A fresh address and a bitcoin: link | Counts confirmations, shows "0 of N" and keeps the same address if the customer pays short. |
+| `onchain` | Your LND node, your own xpub, or the platform wallet | A fresh address and a bitcoin: link | Counts confirmations, shows "0 of N" and keeps the same address if the customer pays short. With an xpub the gateway holds no keys, see [On-chain from your own xpub](/guide/onchain-xpub). |
 | `stripe` | Your Stripe account | A hosted Stripe checkout | Refunds and disputes are tracked. Can save a card. |
-| `revolut` | Your Revolut merchant account | A hosted card form on the pay page | Refunds and disputes are tracked. Can save a card. |
+| `revolut` | Your Revolut merchant account | An inline card field on the pay page | Refunds and disputes are tracked. A save card checkbox shows when the payment has a customer reference and email. |
 | `paypal` | Your PayPal account | PayPal approval, captured when the customer returns | Disputes are tracked. |
-| `fixedfloat` | FixedFloat, into your on-chain wallet | A deposit address for an altcoin such as XMR or LTC | Needs an on-chain method on the same project. |
+| `fixedfloat` | FixedFloat, into your on-chain wallet | A deposit address for an altcoin such as XMR or LTC | Needs an on-chain method on the same project. See below. |
+
+## How FixedFloat works
+
+The customer picks a coin from the list you configured. The gateway asks your on-chain method for a fresh receiving address, then creates a FixedFloat order that pays bitcoin to that address. The pay page shows the customer a deposit address and amount in the altcoin. The attempt expires when the FixedFloat order does.
+
+When FixedFloat sends the bitcoin, the deposit shows up on your on-chain method like any other. An `attempt.received` webhook fires when it is first seen and the payment stays pending. It becomes paid when the deposit confirms, so the swap can take longer than a direct on-chain payment. If the customer never sends the coin, the attempt expires and nothing is received. See [Webhooks](/guide/webhooks).
 
 ## Your own providers or the platform's
 

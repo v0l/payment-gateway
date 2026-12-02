@@ -22,6 +22,12 @@ Payments has ready-made views: all, pending, paid, refunded, disputed, expired, 
 
 The payment detail page shows the timeline, the attempts, the webhook deliveries with what your server answered, internal notes, and where the money went. From it you can refund, resend the webhook or, with manual handling on, mark the payment as paid.
 
+## Settings: receipts and legal details
+
+In Settings you can set the **Legal name** the project sells under. It is used as the seller name on receipts and in the emails customers get.
+
+The `customer_receipts` switch controls whether the gateway emails a receipt link to the customer when a payment is paid. It is on by default and applies only to payments that have a `customer_email`. Turn it off if your own app sends receipts. Owner notifications are not affected: project owners still get emails for failing providers, abandoned webhooks and failed refunds, as set in their notification settings. The same field is `customer_receipts` in the project settings API. Changes are written to the Activity log.
+
 ## Balance
 
 Balance is for projects that use platform payment methods, where the gateway holds the money until you withdraw it. It shows what is held for you, what is still settling and your latest payout, with a statement underneath. Each statement line is a payment, a refund, a fee or a payout, with the balance after it and a link to the payment behind it. Payouts, destinations and withdrawal requests are on the Payouts tab next to it. See [Custody and payouts](/guide/custody).

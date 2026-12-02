@@ -794,4 +794,25 @@ fn new_docs_pages_cover_what_shipped() {
     let platform =
         std::fs::read_to_string(root().join("docs-site/operator/platform-billing.md")).unwrap();
     assert!(platform.contains("/platform/plans"));
+    let xpub = std::fs::read_to_string(root().join("docs-site/guide/onchain-xpub.md")).unwrap();
+    for needed in ["xpub", "preview_addresses", "GATEWAY_XPUB_GRACE_HOURS", "manual"] {
+        assert!(xpub.contains(needed), "xpub guide lacks {needed}");
+    }
+    let operator_xpub =
+        std::fs::read_to_string(root().join("docs-site/operator/onchain-xpub.md")).unwrap();
+    for needed in [
+        "GATEWAY_BITCOIN_NETWORK",
+        "GATEWAY_ESPLORA_URL",
+        "GATEWAY_XPUB_BITCOIND_URL",
+        "GATEWAY_XPUB_POLL_SECS",
+    ] {
+        assert!(operator_xpub.contains(needed), "operator xpub page lacks {needed}");
+    }
+    assert!(console.contains("customer_receipts"));
+    assert!(console.contains("Legal name"));
+    let methods =
+        std::fs::read_to_string(root().join("docs-site/guide/payment-methods.md")).unwrap();
+    assert!(!methods.contains("hosted card form"));
+    assert!(methods.contains("[On-chain from your own xpub](/guide/onchain-xpub)"));
+    assert!(methods.contains("attempt.received"));
 }
