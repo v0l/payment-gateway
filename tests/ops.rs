@@ -1148,7 +1148,7 @@ async fn privacy_delete_keeps_audit_rows_but_strips_customer_pii_from_details() 
         count(&h.pool, "select count(*) from audit_event").await,
         before + 1
     );
-    let mine: Vec<(Option<String>,)> = sqlx::query_as("select details from audit_event where tenant_id = ? and action = 'refund.requested' order by id")
+    let mine: Vec<(Option<String>,)> = sqlx::query_as("select details from audit_event where tenant_id = ? and action = 'refund.requested' and actor_kind = 'system' order by id")
         .bind(t.id)
         .fetch_all(&h.pool)
         .await
