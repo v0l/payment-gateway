@@ -445,6 +445,15 @@ async fn responses_match_the_schemas_in_the_spec() {
     )
     .await;
     each("SavedMethod", &imported);
+    let removed = ok(
+        &h,
+        "DELETE",
+        &format!("/v1/saved-methods/{}", imported["id"]),
+        &key,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(removed, json!({"deleted": true}));
     let charged = ok(
         &h,
         "POST",
