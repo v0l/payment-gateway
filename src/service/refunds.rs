@@ -11,6 +11,22 @@ fn refund_request_hash(input: &RefundInput) -> String {
 }
 
 impl Service {
+    pub async fn replayed_refund(
+        &self,
+        id: &PaymentId,
+        input: &RefundInput,
+        idempotency_key: Option<&str>,
+    ) -> Result<Option<u64>> {
+        let Some(key) = idempotency_key else {
+            return Ok(None);
+        };
+        let hash = refund_request_hash(input);
+        Ok(db::refund_by_idempotency(&self.pool, id, key)
+            .await?
+            .filter(|(_, stored)| stored.as_deref() == Some(hash.as_str()))
+            .map(|(refund_id, _)| refund_id))
+    }
+
     pub async fn refund(
         &self,
         tenant: &Tenant,

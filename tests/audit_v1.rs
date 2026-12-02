@@ -552,3 +552,82 @@ async fn no_secret_marker_reaches_the_audit_details() {
     assert!(!dump.contains(&p.key));
     assert!(!dump.contains("payment_hash"));
 }
+
+async fn keyed_refund(h: &Harness, p: &Project, id: &str, key: &str, amount: u64) -> Reply {
+    send(
+        &h.app,
+        "POST",
+        &format!("/v1/payments/{id}/refund"),
+        Some(&p.key),
+        &[("idempotency-key", key)],
+        json!({"amount": amount, "destination": "lnbc1x"}),
+    )
+    .await
+}
+
+async fn count(h: &Harness, sql: &str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(&h.pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn replayed_refund_is_marked_and_has_no_second_effect() {
+    let h = harness().await;
+    let p = project(&h, "a@example.com", "lightning").await;
+    let id = paid_payment(&h, &p, "rp").await;
+
+    let first = keyed_refund(&h, &p, &id, "k1", 1000).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    let ledger = count(&h, "select count(*) from ledger_transaction").await;
+    let refunds = count(&h, "select count(*) from refund").await;
+    let provider_calls = mock(&h, p.provider).refunds.lock().unwrap().len();
+
+    let second = keyed_refund(&h, &p, &id, "k1", 1000).await;
+    assert_eq!(second.status, StatusCode::OK, "{}", second.text);
+    assert_eq!(second.json["id"], first.json["id"]);
+
+    assert_eq!(
+        count(&h, "select count(*) from ledger_transaction").await,
+        ledger
+    );
+    assert_eq!(count(&h, "select count(*) from refund").await, refunds);
+    assert_eq!(
+        mock(&h, p.provider).refunds.lock().unwrap().len(),
+        provider_calls
+    );
+
+    let requested = events(&h, "refund.requested").await;
+    assert_eq!(requested.len(), 2);
+    assert_eq!(
+        requested
+            .iter()
+            .filter(|e| e.details["replayed"] == true)
+            .count(),
+        1
+    );
+    let results = events(&h, "refund.result").await;
+    assert_eq!(results.len(), 2);
+    let replayed: Vec<_> = results
+        .iter()
+        .filter(|e| e.details["replayed"] == true)
+        .collect();
+    assert_eq!(replayed.len(), 1);
+    assert_eq!(replayed[0].details["refund_id"], first.json["id"]);
+}
+
+#[tokio::test]
+async fn replayed_refund_with_different_amount_is_rejected_and_not_marked_replayed() {
+    let h = harness().await;
+    let p = project(&h, "a@example.com", "lightning").await;
+    let id = paid_payment(&h, &p, "rq").await;
+    keyed_refund(&h, &p, &id, "k1", 1000).await;
+    let clash = keyed_refund(&h, &p, &id, "k1", 2000).await;
+    assert_eq!(clash.status, StatusCode::CONFLICT, "{}", clash.text);
+    let results = events(&h, "refund.result").await;
+    assert_eq!(results.len(), 2);
+    let rejected: Vec<_> = results
+        .iter()
+        .filter(|e| e.details["status"] == "rejected")
+        .collect();
+    assert_eq!(rejected.len(), 1);
+    assert!(rejected[0].details.get("replayed").is_none());
+}

@@ -447,25 +447,37 @@ async fn refund_payment(
     let audit = auth.audit(&headers);
     let t = auth.require(SCOPE_REFUNDS_WRITE)?;
     let payment = pid(&id)?;
+    let key = idempotency(&headers);
+    let replayed = s
+        .service
+        .replayed_refund(&payment, &input, key.as_deref())
+        .await?;
+    let mut requested = json!({"amount": input.amount, "attempt_id": input.attempt_id});
+    if replayed.is_some() {
+        requested["replayed"] = json!(true);
+    }
     audit
         .record(
             &s,
             audit
                 .event(Action::RefundRequested)
                 .target("payment", &id)
-                .details(json!({"amount": input.amount, "attempt_id": input.attempt_id})),
+                .details(requested),
         )
         .await;
     let outcome = s
         .service
         .refund(&t, &payment, input, idempotency(&headers).as_deref())
         .await;
-    let details = match &outcome {
+    let mut details = match &outcome {
         Ok(r) => {
             json!({"refund_id": r.id, "status": r.status, "amount": r.amount, "currency": r.currency})
         }
         Err(_) => json!({"status": "rejected"}),
     };
+    if outcome.is_ok() && replayed.is_some() {
+        details["replayed"] = json!(true);
+    }
     audit
         .record(
             &s,
