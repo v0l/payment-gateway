@@ -191,28 +191,58 @@ pub(super) async fn delete_endpoint(
     Ok(Json(json!({"deleted": true})))
 }
 
+#[derive(Deserialize, Default)]
+pub(super) struct RotateRequest {
+    overlap_minutes: Option<i64>,
+}
+
+const DEFAULT_OVERLAP_MINUTES: i64 = 60;
+const MAX_OVERLAP_MINUTES: i64 = 1440;
+
+pub(super) fn overlap_window(
+    s: &AppState,
+    req: Option<Json<RotateRequest>>,
+) -> Result<(i64, Option<DateTime<Utc>>), ApiError> {
+    let minutes = req
+        .and_then(|Json(r)| r.overlap_minutes)
+        .unwrap_or(DEFAULT_OVERLAP_MINUTES);
+    if !(0..=MAX_OVERLAP_MINUTES).contains(&minutes) {
+        return Err(ApiError::bad_request(format!(
+            "overlap_minutes must be between 0 and {MAX_OVERLAP_MINUTES}"
+        ))
+        .with_field("overlap_minutes"));
+    }
+    let until = (minutes > 0).then(|| s.service.clock.now() + chrono::Duration::minutes(minutes));
+    Ok((minutes, until))
+}
+
 pub(super) async fn rotate_endpoint_secret(
     sess: Session,
     State(s): State<AppState>,
     headers: HeaderMap,
     Path((id, endpoint_id)): Path<(u64, u64)>,
+    req: Option<Json<RotateRequest>>,
 ) -> ApiResult<Value> {
     sess.project(&s, id, Role::Owner).await?;
+    let (minutes, overlap_until) = overlap_window(&s, req)?;
     let secret = new_webhook_secret();
     let sealed = s.service.sealer.seal(secret.as_bytes())?;
     let endpoint = db::get_endpoint(s.pool(), id, endpoint_id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    db::set_endpoint_secret(s.pool(), id, endpoint_id, &sealed).await?;
+    db::set_endpoint_secret(s.pool(), id, endpoint_id, &sealed, overlap_until).await?;
     if endpoint.is_default {
         crate::accounts::set_webhook_secret(s.pool(), id, &sealed).await?;
     }
     sess.event(Action::WebhookEndpointSecretRotated)
         .tenant(id)
         .target("webhook_endpoint", endpoint_id)
+        .details(json!({"overlap_minutes": minutes}))
         .record(s.pool(), &Origin::from_headers(&headers))
         .await;
-    Ok(Json(json!({"secret": secret})))
+    Ok(Json(
+        json!({"secret": secret, "overlap_minutes": minutes, "previous_secret_expires": overlap_until}),
+    ))
 }
 
 pub(super) async fn test_endpoint(

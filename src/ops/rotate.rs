@@ -37,6 +37,11 @@ pub const SEALED_COLUMNS: &[SealedColumn] = &[
         column: "secret",
     },
     SealedColumn {
+        table: "webhook_endpoint",
+        key: "id",
+        column: "previous_secret",
+    },
+    SealedColumn {
         table: "payout_destination",
         key: "id",
         column: "value",
