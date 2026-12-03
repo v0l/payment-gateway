@@ -29,8 +29,12 @@ body="{\"kind\":\"$(json_escape "$kind")\",\"status\":\"$(json_escape "$status")
 [ -n "$started" ] && body="$body,\"started\":\"$started\""
 body="$body}"
 
-curl -sS --max-time 15 -o /dev/null \
-    -H "Authorization: Bearer ${GATEWAY_ADMIN_TOKEN}" \
+umask 077
+conf="$(mktemp "${TMPDIR:-/tmp}/report-run-XXXXXX")" || exit 0
+trap 'rm -f "$conf"' EXIT
+printf 'header = "Authorization: Bearer %s"\n' "$GATEWAY_ADMIN_TOKEN" > "$conf"
+
+curl -sS --max-time 15 -o /dev/null --config "$conf" \
     -H "Content-Type: application/json" \
     --data "$body" \
     "${GATEWAY_URL%/}/admin/ops-runs" >/dev/null 2>&1 || true

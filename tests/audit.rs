@@ -804,6 +804,10 @@ fn app_code_never_updates_or_deletes_audit_events() {
             "delete from audit_event",
             "truncate table audit_event",
             "drop table audit_event",
+            "update ops_run",
+            "delete from ops_run",
+            "truncate table ops_run",
+            "drop table ops_run",
         ] {
             let privacy_scrub = banned == "update audit_event" && f.ends_with("ops/privacy.rs");
             if privacy_scrub {

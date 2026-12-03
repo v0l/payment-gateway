@@ -287,6 +287,44 @@ fn an_unreachable_gateway_does_not_fail_the_backup() {
 }
 
 #[test]
+fn report_run_keeps_the_token_off_the_command_line_and_out_of_its_output() {
+    let dir = std::env::temp_dir().join(format!("pgw-report-argv-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let argv = dir.join("argv.log");
+    let mode = dir.join("mode.log");
+    script(
+        &dir,
+        "curl",
+        &format!(
+            "echo \"$@\" > {argv}\nwhile [ $# -gt 0 ]; do if [ \"$1\" = --config ]; then stat -c %a \"$2\" > {mode}; cat \"$2\" >> {mode}; fi; shift; done",
+            argv = argv.display(),
+            mode = mode.display(),
+        ),
+    );
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let out = Command::new(format!(
+        "{}/scripts/report-run.sh",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .args(["backup", "failed", "", "boom tok-marker-9 end"])
+    .env("PATH", path)
+    .env("GATEWAY_URL", "http://127.0.0.1:1")
+    .env("GATEWAY_ADMIN_TOKEN", "tok-marker-9")
+    .output()
+    .unwrap();
+    let argv_text = fs::read_to_string(&argv).unwrap();
+    let mode_text = fs::read_to_string(&mode).unwrap();
+    let _ = fs::remove_dir_all(&dir);
+    assert!(out.status.success());
+    assert!(!argv_text.contains("tok-marker-9"), "{argv_text}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("tok-marker-9"));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("tok-marker-9"));
+    assert!(mode_text.starts_with("600\n"), "{mode_text}");
+    assert!(mode_text.contains("Bearer tok-marker-9"));
+}
+
+#[test]
 fn report_run_posts_a_restore_drill_result() {
     let fake = fake_gateway();
     let out = Command::new(format!(
