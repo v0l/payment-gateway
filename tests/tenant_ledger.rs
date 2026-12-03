@@ -268,6 +268,42 @@ async fn tenants_only_see_their_own_balance_and_entries() {
 }
 
 #[tokio::test]
+async fn responses_hold_no_platform_account_or_destination_fields() {
+    let h = harness().await;
+    let t = tenant(&h).await;
+    fund(&h, t.id, 9_000_000, &format!("priv-{}", t.id)).await;
+    db::set_tenant_trusted(&h.pool, t.id, true).await.unwrap();
+    let invoice = bolt11(1_000_000);
+    let w = send(
+        &h.app,
+        "POST",
+        "/v1/withdrawals",
+        Some(&t.key),
+        &[("idempotency-key", "priv1")],
+        json!({"amount": 1_000_000, "destination": invoice}),
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::CREATED, "{}", w.text);
+    let key = scoped_key(&h, t.id, "ledger:read").await;
+    let ledger = get(&h, &key, "/v1/ledger").await;
+    let balance = get(&h, &key, "/v1/balance").await;
+    assert!(!ledger.json.as_array().unwrap().is_empty());
+    for body in [&ledger.json, &balance.json] {
+        let text = body.to_string();
+        assert!(!text.contains("platform_wallet"));
+        assert!(!text.contains("platform_fees"));
+        assert!(!text.contains("destination"));
+        assert!(!text.contains(&invoice));
+        assert!(!text.contains("account_id"));
+        assert!(!text.contains("tenant_id"));
+    }
+    for row in ledger.json.as_array().unwrap() {
+        assert_ne!(row["account_kind"], "platform_wallet");
+        assert!(row.get("account_id").is_none());
+    }
+}
+
+#[tokio::test]
 async fn ledger_rejects_bad_filters() {
     let h = harness().await;
     let t = tenant(&h).await;
