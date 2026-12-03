@@ -18,6 +18,7 @@ Every error response has the same shape. `error` is a string and stays a string 
 | 403 | `limit_exceeded` | A usage limit was hit. The body carries `limit`, `current` and `max`. |
 | 404 | `not_found` | No such object, or it belongs to another project. |
 | 409 | `conflict` | The object is in the wrong state, or an idempotency key was reused with different parameters. |
+| 409 | `dispute_open` | A refund was requested while the payment has an open dispute. Send `force: true` to refund anyway. |
 | 413 | `payload_too_large` | The body is over 1 MiB. |
 | 429 | `rate_limited` | Too many requests. Wait for the `Retry-After` header. |
 | 502 | `upstream_error` | A provider failed. Retry later. |

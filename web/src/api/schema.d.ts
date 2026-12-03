@@ -411,6 +411,7 @@ export interface paths {
                     customer_ref?: string;
                     created_from?: string;
                     created_to?: string;
+                    dispute_status?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3035,6 +3036,11 @@ export interface components {
             /** @description Minor units. Omit for the full remaining amount. */
             amount?: number;
             destination?: string;
+            /**
+             * @description Refund even though the payment has an open dispute. Without it an open dispute returns 409 with code dispute_open.
+             * @default false
+             */
+            force: boolean;
         };
         SavedMethod: {
             brand?: string | null;

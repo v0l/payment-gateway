@@ -15,7 +15,7 @@
 <p>This document. Required scope: <code>undefined</code>.</p>
 <h2 id="get-payments">GET /payments</h2>
 <p>List payments. Required scope: <code>payments:read</code>.</p>
-<table><thead><tr><th scope="col">Parameter</th><th scope="col">In</th><th scope="col">Required</th></tr></thead><tbody><tr><td><code>limit</code></td><td>query</td><td>no</td></tr><tr><td><code>cursor</code></td><td>query</td><td>no</td></tr><tr><td><code>status</code></td><td>query</td><td>no</td></tr><tr><td><code>reference</code></td><td>query</td><td>no</td></tr><tr><td><code>customer_ref</code></td><td>query</td><td>no</td></tr><tr><td><code>created_from</code></td><td>query</td><td>no</td></tr><tr><td><code>created_to</code></td><td>query</td><td>no</td></tr></tbody></table>
+<table><thead><tr><th scope="col">Parameter</th><th scope="col">In</th><th scope="col">Required</th></tr></thead><tbody><tr><td><code>limit</code></td><td>query</td><td>no</td></tr><tr><td><code>cursor</code></td><td>query</td><td>no</td></tr><tr><td><code>status</code></td><td>query</td><td>no</td></tr><tr><td><code>reference</code></td><td>query</td><td>no</td></tr><tr><td><code>customer_ref</code></td><td>query</td><td>no</td></tr><tr><td><code>created_from</code></td><td>query</td><td>no</td></tr><tr><td><code>created_to</code></td><td>query</td><td>no</td></tr><tr><td><code>dispute_status</code></td><td>query</td><td>no</td></tr></tbody></table>
 <h2 id="post-payments">POST /payments</h2>
 <p>Create a payment. Required scope: <code>payments:write</code>.</p>
 <p>Request body <code>CreatePayment</code>:</p>
@@ -35,7 +35,7 @@
 <p>Refund a payment. Required scope: <code>refunds:write</code>.</p>
 <table><thead><tr><th scope="col">Parameter</th><th scope="col">In</th><th scope="col">Required</th></tr></thead><tbody><tr><td><code>id</code></td><td>path</td><td>yes</td></tr></tbody></table>
 <p>Request body <code>RefundInput</code>:</p>
-<table><thead><tr><th scope="col">Field</th><th scope="col">Type</th></tr></thead><tbody><tr><td><code>amount</code></td><td>integer</td></tr><tr><td><code>destination</code></td><td>string</td></tr></tbody></table>
+<table><thead><tr><th scope="col">Field</th><th scope="col">Type</th></tr></thead><tbody><tr><td><code>amount</code></td><td>integer</td></tr><tr><td><code>destination</code></td><td>string</td></tr><tr><td><code>force</code></td><td>boolean</td></tr></tbody></table>
 <h2 id="get-plans">GET /plans</h2>
 <p>List billing plans. Required scope: <code>payments:read</code>.</p>
 <table><thead><tr><th scope="col">Parameter</th><th scope="col">In</th><th scope="col">Required</th></tr></thead><tbody><tr><td><code>limit</code></td><td>query</td><td>no</td></tr><tr><td><code>cursor</code></td><td>query</td><td>no</td></tr></tbody></table>

@@ -195,7 +195,7 @@ interface Preview {
   attempt_id: number;
 }
 
-async function refundFlow(pid: string, id: string, amountText: string, destination: string, out: (t: string, bad?: boolean) => void, reload: () => void) {
+async function refundFlow(pid: string, id: string, amountText: string, destination: string, disputeOpen: boolean, out: (t: string, bad?: boolean) => void, reload: () => void) {
   const amount = amountText ? Number(amountText) : null;
   const qs: string[] = [];
   if (amount) qs.push(`amount=${amount}`);
@@ -208,9 +208,10 @@ async function refundFlow(pid: string, id: string, amountText: string, destinati
       `Sent to the customer: ${fmtAmount(pv.charge, pv.charge_currency)}. ` +
       (pv.fee_kept ? `Processing fee kept: ${fmtAmount(pv.fee_kept, pv.charge_currency)}. ` : '') +
       `Left refundable afterwards: ${fmtAmount(pv.remaining_after, pv.currency)}.`;
-    const r = await confirmDialog({ title: 'Confirm refund', body: lines, keep: 'Do not refund', confirm: 'Refund', danger: true });
+    const warning = disputeOpen ? 'This payment has an open dispute. The provider is already reversing the money, so refunding now can pay the customer twice. ' : '';
+    const r = await confirmDialog({ title: disputeOpen ? 'Refund an open dispute?' : 'Confirm refund', body: warning + lines, keep: 'Do not refund', confirm: disputeOpen ? 'Refund anyway' : 'Refund', danger: true });
     if (!r) return;
-    const res = await api<{ status: string; error?: string; manual?: boolean; destination?: string }>('POST', `/projects/${pid}/payments/${id}/refund`, { amount, destination: destination || null, attempt_id: pv.attempt_id });
+    const res = await api<{ status: string; error?: string; manual?: boolean; destination?: string }>('POST', `/projects/${pid}/payments/${id}/refund`, { amount, destination: destination || null, attempt_id: pv.attempt_id, force: disputeOpen });
     out(res.manual ? `Refund recorded. Send it by hand from your wallet${res.destination ? ` to ${res.destination}` : ''}.` : `Refund ${res.status}${res.error ? `: ${res.error}` : ''}`, res.status === 'failed');
     reload();
   } catch (e) {
@@ -519,7 +520,7 @@ function DetailBody(props: { pid: string; id: string; p: Project }) {
                 <div class="row">
                   <input type="number" placeholder="Amount in minor units, blank for all" aria-label="Refund amount" value={refundAmount} onInput={e => setRefundAmount(e.currentTarget.value)} autofocus />
                   <input placeholder="Lightning invoice or address, for bitcoin payments" aria-label="Refund destination" value={refundDest} onInput={e => setRefundDest(e.currentTarget.value)} />
-                  <button class="danger" onClick={() => refundFlow(pid, id, refundAmount, refundDest.trim(), out, reload)}>Preview refund</button>
+                  <button class="danger" onClick={() => refundFlow(pid, id, refundAmount, refundDest.trim(), pay.dispute_status === 'open', out, reload)}>Preview refund</button>
                 </div>
               </div>
             </div>

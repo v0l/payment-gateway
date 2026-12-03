@@ -157,7 +157,7 @@ Stripe also needs `charge.refunded`, `charge.refund.updated`, `charge.dispute.cr
 
 Provider callbacks are limited to 256 KiB, must carry a valid signature, are rejected outside a 5 minute replay window and are processed once per provider event id. A charge on a saved method that needs customer authentication returns the payment pending with a `checkout_url` instead of failing.
 
-Disputes show on the payment as `disputed` and `dispute_status` (`open`, `won`, `lost`) and fire `payment.disputed` and `payment.dispute_closed`. Each provider keeps a rolling 24 hour success and error count and its last error, shown in the console. After 10 failures in a row a customer provider is disabled and the project owners are mailed; providers of trusted projects are never disabled, the operators are mailed instead.
+Disputes show on the payment as `disputed` and `dispute_status` (`open`, `won`, `lost`) and fire `payment.disputed` and `payment.dispute_closed`. `GET /v1/payments?dispute_status=open|won|lost|any` lists them. A refund on a payment with an open dispute returns 409 `dispute_open` unless the body has `force: true`; the console refund dialog warns the same way and both record `force` in the audit log. Each provider keeps a rolling 24 hour success and error count and its last error, shown in the console. After 10 failures in a row a customer provider is disabled and the project owners are mailed; providers of trusted projects are never disabled, the operators are mailed instead.
 
 `POST /console/api/projects/{id}/providers/{pid}/test` checks the credentials without creating a payment and returns `{ok, message}`; secrets are never echoed.
 
