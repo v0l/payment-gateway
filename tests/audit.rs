@@ -757,6 +757,33 @@ async fn a_failing_audit_write_does_not_fail_the_request() {
 }
 
 #[test]
+fn app_code_never_updates_or_deletes_terms_acceptances() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![];
+    walk(std::path::Path::new("src"), &mut files);
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap().to_lowercase();
+        for banned in [
+            "update terms_acceptance",
+            "delete from terms_acceptance",
+            "truncate table terms_acceptance",
+            "drop table terms_acceptance",
+        ] {
+            assert!(!text.contains(banned), "{} contains {banned}", f.display());
+        }
+    }
+}
+
+#[test]
 fn app_code_never_updates_or_deletes_audit_events() {
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap() {

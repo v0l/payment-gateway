@@ -32,6 +32,7 @@ pub mod sandbox;
 pub mod service;
 pub mod shared;
 pub mod ssrf;
+pub mod terms;
 pub mod totp;
 pub mod treasury;
 pub mod twofactor;

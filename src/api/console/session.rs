@@ -17,10 +17,15 @@ pub(super) struct Me {
     projects: Vec<accounts::ProjectRef>,
     notify: bool,
     mail_enabled: bool,
+    terms_required: bool,
+    terms_version: Option<String>,
 }
 
 pub(super) async fn me_for(s: &AppState, sess: &Session) -> Result<Me, ApiError> {
+    let terms_required = terms_required_for(s, sess.account.id).await?;
     Ok(Me {
+        terms_required,
+        terms_version: s.terms_version.clone(),
         id: sess.account.id,
         email: sess.account.email.clone(),
         is_operator: sess.account.is_operator,
@@ -38,8 +43,11 @@ pub(super) fn session_response(
     token: String,
     csrf: String,
     projects: Vec<accounts::ProjectRef>,
+    terms_required: bool,
 ) -> Response {
     let mut r = Json(Me {
+        terms_required,
+        terms_version: s.terms_version.clone(),
         id: account.id,
         email: account.email,
         is_operator: account.is_operator,
@@ -106,7 +114,37 @@ pub(super) async fn login(
         .record(s.pool(), &origin)
         .await;
     let projects = accounts::projects_for_account(s.pool(), &account).await?;
-    Ok(session_response(&s, account, token, csrf, projects))
+    let terms_required = terms_required_for(&s, account.id).await?;
+    Ok(session_response(
+        &s,
+        account,
+        token,
+        csrf,
+        projects,
+        terms_required,
+    ))
+}
+
+pub(super) async fn terms_required_for(s: &AppState, account_id: u64) -> Result<bool, ApiError> {
+    Ok(terms::required(s.pool(), s.terms_version.as_deref(), account_id).await?)
+}
+
+pub(super) async fn accept_terms(
+    sess: Session,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Value> {
+    let Some(version) = s.terms_version.as_deref() else {
+        return Err(ApiError::not_found());
+    };
+    let origin = Origin::from_headers(&headers);
+    terms::record(s.pool(), sess.account.id, version, &origin).await?;
+    sess.event(Action::TermsAccepted)
+        .target("account", sess.account.id)
+        .details(json!({"version": version}))
+        .record(s.pool(), &origin)
+        .await;
+    Ok(Json(json!({"accepted": version})))
 }
 
 pub(super) async fn logout(
@@ -187,6 +225,8 @@ pub(super) async fn invite_info(
 pub(super) struct Signup {
     token: String,
     password: String,
+    #[serde(default)]
+    accept_terms: bool,
 }
 
 pub(super) async fn signup(
@@ -200,6 +240,12 @@ pub(super) async fn signup(
             StatusCode::TOO_MANY_REQUESTS,
             "too many attempts, try again later".into(),
         ));
+    }
+    if s.terms_version.is_some() && !i.accept_terms {
+        return Err(ApiError::bad_request(
+            "you must accept the terms and privacy policy to sign up",
+        )
+        .with_field("accept_terms"));
     }
     accounts::check_password(&i.password).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let hash = accounts::hash_password(&i.password)?;
@@ -242,8 +288,18 @@ pub(super) async fn signup(
         accounts::add_member(&mut *tx, tenant, account_id, role).await?;
         member_change = Some((tenant, previous, role));
     }
-    tx.commit().await?;
     let origin = Origin::from_headers(&headers);
+    if let Some(version) = s.terms_version.as_deref() {
+        terms::record(&mut *tx, account_id, version, &origin).await?;
+    }
+    tx.commit().await?;
+    if let Some(version) = s.terms_version.as_deref() {
+        Event::new(Action::TermsAccepted, Actor::Account(account_id))
+            .target("account", account_id)
+            .details(json!({"version": version}))
+            .record(s.pool(), &origin)
+            .await;
+    }
     Event::new(Action::InviteUsed, Actor::Account(account_id))
         .target("invite", invite.id)
         .details(json!({"email": invite.email, "operator": invite.operator}))
@@ -267,20 +323,5 @@ pub(super) async fn signup(
         .await?
         .ok_or_else(ApiError::not_found)?;
     let projects = accounts::projects_for_account(s.pool(), &account).await?;
-    let mut r = Json(Me {
-        id: account.id,
-        email: account.email,
-        is_operator: account.is_operator,
-        csrf,
-        totp_enabled: account.totp_enabled,
-        projects,
-        notify: account.notify,
-        mail_enabled: s.service.mailer.enabled(),
-    })
-    .into_response();
-    r.headers_mut().insert(
-        header::SET_COOKIE,
-        session_cookie(&s, &token, accounts::SESSION_HOURS * 3600),
-    );
-    Ok(r)
+    Ok(session_response(&s, account, token, csrf, projects, false))
 }

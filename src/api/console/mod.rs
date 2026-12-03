@@ -4,6 +4,7 @@ use crate::audit::{self, Action, Actor, Event, Origin};
 use crate::crypto::{hash_api_key, new_api_key, new_webhook_secret};
 use crate::db::{self, NewProviderConfig, ProviderConfigRow, Tenant, parse_payment_id};
 use crate::model::{CreateAttempt, METHODS, PaymentView, RefundInput, RefundView};
+use crate::terms;
 use crate::validate::{self, SettingsInput};
 use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::request::Parts;
@@ -94,6 +95,7 @@ pub fn router() -> Router<AppState> {
         .route("/notifications", post(set_notifications))
         .route("/invite/{token}", get(invite_info))
         .route("/me", get(me))
+        .route("/terms/accept", post(accept_terms))
         .route("/login/2fa", post(login_second_step))
         .route("/password", post(change_password))
         .route("/2fa", get(two_factor_status))
@@ -377,6 +379,25 @@ impl FromRequestParts<AppState> for Session {
                     "bad csrf token".into(),
                 ));
             }
+        }
+        let exempt = matches!(
+            parts.uri.path().trim_end_matches('/'),
+            "/me"
+                | "/logout"
+                | "/terms/accept"
+                | "/console/api/me"
+                | "/console/api/logout"
+                | "/console/api/terms/accept"
+        );
+        if !exempt
+            && terms::required(state.pool(), state.terms_version.as_deref(), account.id).await?
+        {
+            let mut e = ApiError::new(
+                StatusCode::FORBIDDEN,
+                "accept the terms and privacy policy to continue".into(),
+            );
+            e.extra = json!({"code": "terms_required"}).as_object().cloned();
+            return Err(e);
         }
         Ok(Session { session, account })
     }

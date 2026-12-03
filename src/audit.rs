@@ -107,6 +107,7 @@ pub enum Action {
     AttemptCreated,
     ProjectDeleteCancelled,
     PayoutDestinationVerified,
+    TermsAccepted,
 }
 
 impl Action {
@@ -213,6 +214,7 @@ impl Action {
             Self::PlatformInvoiceWaived => "platform.invoice_waived",
             Self::PlatformCredited => "platform.credited",
             Self::PlatformAccountSet => "platform.account_set",
+            Self::TermsAccepted => "terms.accepted",
         }
     }
 }

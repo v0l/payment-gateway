@@ -76,7 +76,15 @@ pub(super) async fn login_second_step(
     accounts::touch_login(s.pool(), account.id).await?;
     let (token, csrf) = accounts::create_session(s.pool(), account.id).await?;
     let projects = accounts::projects_for_account(s.pool(), &account).await?;
-    Ok(session_response(&s, account, token, csrf, projects))
+    let terms_required = terms_required_for(&s, account.id).await?;
+    Ok(session_response(
+        &s,
+        account,
+        token,
+        csrf,
+        projects,
+        terms_required,
+    ))
 }
 
 pub(super) async fn two_factor_status(

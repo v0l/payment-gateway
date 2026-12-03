@@ -224,6 +224,7 @@ async fn serve() -> Result<()> {
     )
     .with_ops(gateway_ops);
     state.operator_2fa_grace = config.operator_2fa_grace;
+    state.terms_version = config.terms_version.clone();
     let shutdown_state = state.ops.clone();
 
     let leader = tokio::spawn(worker::lead(

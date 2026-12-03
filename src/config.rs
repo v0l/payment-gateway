@@ -13,6 +13,7 @@ pub struct Config {
     pub public_url: String,
     pub allow_mock: bool,
     pub operator_2fa_grace: bool,
+    pub terms_version: Option<String>,
     pub log_level: String,
     pub log_json: bool,
     pub body_limit: usize,
@@ -249,6 +250,13 @@ impl Config {
         }
         let allow_mock = env.flag("GATEWAY_ALLOW_MOCK");
         let operator_2fa_grace = env.flag("GATEWAY_OPERATOR_2FA_GRACE");
+        let terms_version = env.optional("GATEWAY_TERMS_VERSION");
+        if terms_version
+            .as_ref()
+            .is_some_and(|v| v.chars().count() > 64)
+        {
+            env.fail("GATEWAY_TERMS_VERSION must be at most 64 characters".into());
+        }
         let log_level = env
             .optional("LOG_LEVEL")
             .or_else(|| env.optional("RUST_LOG"))
@@ -301,6 +309,7 @@ impl Config {
             public_url,
             allow_mock,
             operator_2fa_grace,
+            terms_version,
             log_level,
             log_json,
             body_limit,

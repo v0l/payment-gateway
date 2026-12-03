@@ -8,6 +8,7 @@ pub(super) struct AccountView {
     disabled: bool,
     created: DateTime<Utc>,
     last_login: Option<DateTime<Utc>>,
+    terms_version: Option<String>,
 }
 
 pub(super) async fn admin_accounts(
@@ -15,11 +16,13 @@ pub(super) async fn admin_accounts(
     State(s): State<AppState>,
 ) -> ApiResult<Vec<AccountView>> {
     sess.operator(&s)?;
+    let accepted = crate::terms::latest_versions(s.pool()).await?;
     Ok(Json(
         accounts::list_accounts(s.pool())
             .await?
             .into_iter()
             .map(|a| AccountView {
+                terms_version: accepted.get(&a.id).cloned(),
                 id: a.id,
                 email: a.email,
                 is_operator: a.is_operator,
