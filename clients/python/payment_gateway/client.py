@@ -219,6 +219,12 @@ class Gateway:
     def list_withdrawals(self, **params) -> Iterator[dict]:
         return self._iterate("/v1/withdrawals", params)
 
+    def get_balance(self) -> dict:
+        return self._send("GET", "/v1/balance")[0]
+
+    def list_ledger(self, **params) -> Iterator[dict]:
+        return self._iterate("/v1/ledger", params)
+
     def list_refunds(self, **params) -> Iterator[dict]:
         return self._iterate("/v1/refunds", params)
 

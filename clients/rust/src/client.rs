@@ -486,6 +486,15 @@ impl Gateway {
         Pager::new(self.clone(), "/v1/withdrawals", vec![])
     }
 
+    pub async fn get_balance(&self) -> Result<Balance, Error> {
+        self.call(Method::GET, "/v1/balance", None::<&()>, None)
+            .await
+    }
+
+    pub fn list_ledger(&self, filter: &ListLedger) -> Pager<LedgerEntry> {
+        Pager::new(self.clone(), "/v1/ledger", filter.query())
+    }
+
     pub fn list_refunds(&self) -> Pager<Refund> {
         Pager::new(self.clone(), "/v1/refunds", vec![])
     }

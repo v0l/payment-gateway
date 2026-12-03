@@ -228,6 +228,15 @@ class ClientTests(unittest.TestCase):
         list(gw.list_plans())
         self.assertTrue(calls[2][1].endswith("/v1/plans"))
 
+    def test_balance_and_ledger(self):
+        gw, calls, _ = self.make([(200, {"balances": []}, {}), (200, [{"id": 2}], {"x-next-cursor": "c1"}), (200, [{"id": 1}], {})])
+        self.assertEqual(gw.get_balance(), {"balances": []})
+        ids = [e["id"] for e in gw.list_ledger(kind="fee", limit=1)]
+        self.assertEqual(ids, [2, 1])
+        self.assertEqual(self.sent(calls, 0)[:2], ("GET", "/v1/balance"))
+        self.assertTrue(calls[1][1].endswith("/v1/ledger?kind=fee&limit=1"))
+        self.assertIn("cursor=c1", calls[2][1])
+
     def test_project_rates_and_import(self):
         gw, calls, _ = self.make([(200, {"id": 1}, {}), (200, {"btc": {}}, {}), (200, {"id": 9}, {})])
         gw.get_project()

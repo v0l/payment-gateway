@@ -6,6 +6,8 @@ The API is versioned by path prefix. Inside `/v1` changes are additive only: new
 
 ## v1 (current)
 
+- New endpoints `GET /v1/balance` and `GET /v1/ledger` and the key scope `ledger:read`, so apps can read the custody balance (available, reserved, total) and their ledger entries. Existing keys do not get the scope unless they are `admin`.
+
 - New event `attempt.received`, sent once per on-chain output when a deposit is first seen and not yet confirmed (`onchain` and `fixedfloat` attempts). `data.detail` carries `attempt_id`, `method`, `txid`, `reference` and `amount` in msats. Its payment snapshot is still pending. `payment.paid` is unchanged and follows when the deposit confirms. Purely additive, existing webhook filter setups can subscribe with `attempt.*`.
 
 - Tenant withdrawals: `POST /v1/withdrawals` (required `Idempotency-Key`), `GET /v1/withdrawals/{id}` and `GET /v1/withdrawals`, new scopes `withdrawals:write` and `withdrawals:read`, and the event `withdrawal.paid` (sent together with `withdrawal.completed`). `provider_id` pays from the project's own LND. The withdrawal view gains `idempotency_key` and `provider_id`. Purely additive.

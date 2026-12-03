@@ -236,6 +236,65 @@ pub struct Withdrawal {
     pub provider_id: Option<u64>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct CurrencyBalance {
+    pub currency: String,
+    pub available: i64,
+    pub reserved: i64,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Balance {
+    #[serde(default)]
+    pub balances: Vec<CurrencyBalance>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LedgerEntry {
+    pub id: u64,
+    pub transaction_id: u64,
+    pub account_kind: String,
+    pub amount: i64,
+    pub currency: String,
+    pub transaction_kind: String,
+    #[serde(default)]
+    pub reference_kind: Option<String>,
+    #[serde(default)]
+    pub reference_id: Option<String>,
+    pub created: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListLedger {
+    pub created_from: Option<String>,
+    pub created_to: Option<String>,
+    pub kind: Option<String>,
+    pub reference_kind: Option<String>,
+    pub reference_id: Option<String>,
+    pub limit: Option<u32>,
+}
+
+impl ListLedger {
+    pub(crate) fn query(&self) -> Vec<(String, String)> {
+        let fields = [
+            ("created_from", &self.created_from),
+            ("created_to", &self.created_to),
+            ("kind", &self.kind),
+            ("reference_kind", &self.reference_kind),
+            ("reference_id", &self.reference_id),
+        ];
+        let mut q: Vec<(String, String)> = fields
+            .into_iter()
+            .filter_map(|(name, v)| v.as_ref().map(|v| (name.to_string(), v.clone())))
+            .collect();
+        if let Some(v) = self.limit {
+            q.push(("limit".into(), v.to_string()));
+        }
+        q
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RefundInput {
     #[serde(skip_serializing_if = "Option::is_none")]

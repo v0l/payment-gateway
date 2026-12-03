@@ -42,4 +42,18 @@ A project owner withdraws its balance (BTC, in msats) in the console to a destin
 
 Status moves `requested` (custody withdrawals waiting for operator review), `approved`, `sending`, then `completed` or `failed`. Webhooks `withdrawal.paid` and `withdrawal.failed` carry the withdrawal in `data.withdrawal`, signed like payment events. `withdrawal.completed` is sent with `withdrawal.paid` for older integrations.
 
+## Reading the balance and ledger
+
+`GET /v1/balance` and `GET /v1/ledger` need the `ledger:read` key scope, so an app can check what it can withdraw and reconcile its own books without a console login.
+
+```json
+{"balances": [{"currency": "BTC", "available": 90000000, "reserved": 5000000, "total": 95000000}]}
+```
+
+- `available` is what a custody withdrawal can still take. `reserved` is held for payouts in flight and returns to `available` if a payout fails. `total` is the sum. BTC is in msats, all values are whole numbers.
+- `GET /v1/ledger` lists your own entries, newest first, with `limit` and `cursor` like the other lists. Pass the `X-Next-Cursor` header back as `cursor` until it is absent. Paging has no gaps or repeats while new entries arrive.
+- Filters: `created_from`, `created_to` (RFC 3339 or unix seconds), `kind` (`payment_received`, `fee`, `payout_requested`, `payout_completed`, `payout_cancelled`, `refund`, `adjustment`), `reference_kind` and `reference_id` (for example `withdrawal` and the withdrawal id).
+- Entries carry no destinations and never show platform accounts or other projects.
+- The clients expose `getBalance` and `listLedger` (`get_balance`, `list_ledger` in Python and Rust).
+
 See the [custodial and non-custodial statement](/legal/custody) for what that means legally. It is a draft and needs review.

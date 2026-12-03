@@ -155,6 +155,8 @@ class Conformance(unittest.TestCase):
 
         self.assertEqual(gw.get_project()["id"], int(env["GATEWAY_TENANT_ID"]))
         self.assertIn("btc", gw.rates())
+        self.assertIsInstance(gw.get_balance()["balances"], list)
+        list(gw.list_ledger())
 
         other = Gateway(url, env["GATEWAY_OTHER_API_KEY"])
         for call in (

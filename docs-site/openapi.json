@@ -123,6 +123,34 @@
         },
         "type": "object"
       },
+      "Balance": {
+        "properties": {
+          "balances": {
+            "items": {
+              "properties": {
+                "available": {
+                  "description": "Withdrawable now. Msats for BTC.",
+                  "type": "integer"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "reserved": {
+                  "description": "Held for payouts in flight.",
+                  "type": "integer"
+                },
+                "total": {
+                  "description": "available plus reserved.",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "CancelSubscription": {
         "properties": {
           "at_period_end": {
@@ -458,6 +486,60 @@
           "external_customer_id",
           "external_id"
         ],
+        "type": "object"
+      },
+      "LedgerEntry": {
+        "description": "One posting line on this project's own accounts. Newest first, cursor paged by entry id.",
+        "properties": {
+          "account_kind": {
+            "enum": [
+              "tenant_balance",
+              "pending_payout",
+              "refund_reserve"
+            ],
+            "type": "string"
+          },
+          "amount": {
+            "description": "Signed minor units, msats for BTC.",
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "reference_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transaction_id": {
+            "type": "integer"
+          },
+          "transaction_kind": {
+            "enum": [
+              "payment_received",
+              "fee",
+              "payout_requested",
+              "payout_completed",
+              "payout_cancelled",
+              "refund",
+              "adjustment"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "LineItem": {
@@ -1181,7 +1263,7 @@
     },
     "securitySchemes": {
       "bearerAuth": {
-        "description": "Project API key. Keys carry scopes: payments:write, payments:read, refunds:write, saved:write, withdrawals:read, withdrawals:write, admin.",
+        "description": "Project API key. Keys carry scopes: payments:write, payments:read, refunds:write, saved:write, withdrawals:read, withdrawals:write, ledger:read, admin.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -1194,6 +1276,81 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/balance": {
+      "get": {
+        "description": "Requires scope: ledger:read.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balance"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, unknown, revoked or expired key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Key lacks the required scope, or a limit was hit"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Custody balance per currency",
+        "x-required-scope": "ledger:read"
+      }
+    },
     "/events": {
       "get": {
         "description": "Requires scope: payments:read.",
@@ -1306,6 +1463,152 @@
         ],
         "summary": "Pull the event feed, oldest first",
         "x-required-scope": "payments:read"
+      }
+    },
+    "/ledger": {
+      "get": {
+        "description": "Requires scope: ledger:read.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created_to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference_kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success",
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "Pass as cursor to fetch the next page. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, unknown, revoked or expired key"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Key lacks the required scope, or a limit was hit"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate limited"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List ledger entries, newest first",
+        "x-required-scope": "ledger:read"
       }
     },
     "/methods": {

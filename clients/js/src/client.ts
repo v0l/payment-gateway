@@ -48,6 +48,38 @@ export interface Withdrawal {
   [key: string]: unknown;
 }
 
+export interface CurrencyBalance {
+  currency: string;
+  available: number;
+  reserved: number;
+  total: number;
+}
+
+export interface Balance {
+  balances: CurrencyBalance[];
+}
+
+export interface LedgerEntry {
+  id: number;
+  transaction_id: number;
+  account_kind: string;
+  amount: number;
+  currency: string;
+  transaction_kind: string;
+  reference_kind: string | null;
+  reference_id: string | null;
+  created: string;
+}
+
+export interface ListLedgerParams {
+  created_from?: string;
+  created_to?: string;
+  kind?: string;
+  reference_kind?: string;
+  reference_id?: string;
+  limit?: number;
+}
+
 export interface Payment {
   id: string;
   reference: string;
@@ -467,6 +499,14 @@ export class Gateway {
 
   listWithdrawals(params: { status?: string; limit?: number } = {}): AsyncGenerator<Withdrawal, void, undefined> {
     return this.iterate("/v1/withdrawals", { ...params });
+  }
+
+  async getBalance(): Promise<Balance> {
+    return (await this.send("GET", "/v1/balance", undefined)).json;
+  }
+
+  listLedger(params: ListLedgerParams = {}): AsyncGenerator<LedgerEntry, void, undefined> {
+    return this.iterate("/v1/ledger", { ...params });
   }
 
   listRefunds(params: { payment_id?: string; status?: string; limit?: number } = {}): AsyncGenerator<Refund, void, undefined> {

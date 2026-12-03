@@ -161,6 +161,8 @@ test("conformance", { skip }, async (t) => {
   const project = await gw.getProject();
   assert.equal(project.id, Number(env("GATEWAY_TENANT_ID")));
   assert.ok("btc" in (await gw.rates()));
+  assert.ok(Array.isArray((await gw.getBalance()).balances));
+  for await (const _ of gw.listLedger()) break;
 
   const other = new Gateway({ baseUrl: url, apiKey: env("GATEWAY_OTHER_API_KEY") });
   await assert.rejects(other.getPlan(plan.id), (e) => e instanceof GatewayError && e.status === 404);

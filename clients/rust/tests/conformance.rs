@@ -301,6 +301,11 @@ async fn conformance() {
 
     assert_eq!(gw.get_project().await.unwrap().id.to_string(), tenant);
     assert!(gw.rates().await.unwrap().get("btc").is_some());
+    gw.get_balance().await.unwrap();
+    gw.list_ledger(&ListLedger::default())
+        .collect()
+        .await
+        .unwrap();
 
     let other = Gateway::new(&url, &var("GATEWAY_OTHER_API_KEY"));
     assert!(matches!(

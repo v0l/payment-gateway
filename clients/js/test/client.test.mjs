@@ -159,6 +159,21 @@ test("listSubscriptions filters and follows the cursor, listPlans pages", async 
   assert.match(f.calls[2].url, /\/v1\/plans$/);
 });
 
+test("getBalance and listLedger use their paths and follow the cursor", async () => {
+  const { gw, f } = client([
+    { status: 200, body: { balances: [{ currency: "BTC", available: 90, reserved: 10, total: 100 }] } },
+    { status: 200, body: [{ id: 2 }], headers: { "x-next-cursor": "c1" } },
+    { status: 200, body: [{ id: 1 }] },
+  ]);
+  assert.equal((await gw.getBalance()).balances[0].total, 100);
+  const ids = [];
+  for await (const e of gw.listLedger({ kind: "fee", limit: 1 })) ids.push(e.id);
+  assert.deepEqual(ids, [2, 1]);
+  assert.match(f.calls[0].url, /\/v1\/balance$/);
+  assert.match(f.calls[1].url, /\/v1\/ledger\?kind=fee&limit=1$/);
+  assert.match(f.calls[2].url, /cursor=c1/);
+});
+
 test("project, rates and saved method import use their paths", async () => {
   const { gw, f } = client([
     { status: 200, body: { id: 1, name: "n", customer_receipts: true } },

@@ -486,6 +486,48 @@ async fn list_subscriptions_filters_and_follows_the_cursor() {
 }
 
 #[tokio::test]
+async fn balance_and_ledger_use_their_paths_and_filters() {
+    let (url, server) = scripted_server(vec![
+        (
+            200,
+            "",
+            r#"{"balances":[{"currency":"BTC","available":90,"reserved":10,"total":100}]}"#,
+        ),
+        (
+            200,
+            "x-next-cursor: c1\r\n",
+            r#"[{"id":2,"transaction_id":1,"account_kind":"tenant_balance","amount":5,"currency":"BTC","transaction_kind":"fee","reference_kind":null,"reference_id":null,"created":"t"}]"#,
+        ),
+        (
+            200,
+            "",
+            r#"[{"id":1,"transaction_id":1,"account_kind":"tenant_balance","amount":5,"currency":"BTC","transaction_kind":"fee","created":"t"}]"#,
+        ),
+    ])
+    .await;
+    let g = fast(Gateway::new(&url, "k"));
+    let b = g.get_balance().await.unwrap();
+    assert_eq!(
+        (b.balances[0].available, b.balances[0].reserved, b.balances[0].total),
+        (90, 10, 100)
+    );
+    let rows = g
+        .list_ledger(&ListLedger {
+            kind: Some("fee".into()),
+            limit: Some(1),
+            ..Default::default()
+        })
+        .collect()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    let seen = server.await.unwrap();
+    assert_eq!(request_line(&seen[0]), "GET /v1/balance");
+    assert_eq!(request_line(&seen[1]), "GET /v1/ledger?kind=fee&limit=1");
+    assert!(request_line(&seen[2]).ends_with("&cursor=c1"));
+}
+
+#[tokio::test]
 async fn project_and_rates_use_their_paths() {
     let (url, server) = scripted_server(vec![
         (200, "", r#"{"id":1,"name":"n","customer_receipts":true}"#),

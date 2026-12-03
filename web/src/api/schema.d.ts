@@ -1,4 +1,88 @@
 export interface paths {
+    "/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Custody balance per currency
+         * @description Requires scope: ledger:read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Balance"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing, unknown, revoked or expired key */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Key lacks the required scope, or a limit was hit */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -32,6 +116,100 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Event"][];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing, unknown, revoked or expired key */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Key lacks the required scope, or a limit was hit */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ledger entries, newest first
+         * @description Requires scope: ledger:read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    cursor?: string;
+                    created_from?: string;
+                    created_to?: string;
+                    kind?: string;
+                    reference_kind?: string;
+                    reference_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        /** @description Pass as cursor to fetch the next page. Absent on the last page. */
+                        "X-Next-Cursor"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LedgerEntry"][];
                     };
                 };
                 /** @description Invalid request */
@@ -2558,6 +2736,17 @@ export interface components {
             provider_id?: number;
             status?: string;
         };
+        Balance: {
+            balances?: {
+                /** @description Withdrawable now. Msats for BTC. */
+                available?: number;
+                currency?: string;
+                /** @description Held for payouts in flight. */
+                reserved?: number;
+                /** @description available plus reserved. */
+                total?: number;
+            }[];
+        };
         CancelSubscription: {
             /** @default false */
             at_period_end: boolean;
@@ -2678,6 +2867,21 @@ export interface components {
             last4?: string;
             /** @description One of your enabled card providers */
             provider_id: number;
+        };
+        /** @description One posting line on this project's own accounts. Newest first, cursor paged by entry id. */
+        LedgerEntry: {
+            /** @enum {string} */
+            account_kind?: "tenant_balance" | "pending_payout" | "refund_reserve";
+            /** @description Signed minor units, msats for BTC. */
+            amount?: number;
+            created?: string;
+            currency?: string;
+            id?: number;
+            reference_id?: string | null;
+            reference_kind?: string | null;
+            transaction_id?: number;
+            /** @enum {string} */
+            transaction_kind?: "payment_received" | "fee" | "payout_requested" | "payout_completed" | "payout_cancelled" | "refund" | "adjustment";
         };
         LineItem: {
             /** @description quantity times unit_amount */
