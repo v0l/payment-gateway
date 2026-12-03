@@ -351,13 +351,7 @@ async fn request_is_rate_limited_per_ip_and_per_email_with_retry_after() {
     assert!(r.headers.contains_key("retry-after"));
 
     for i in 0..2 {
-        let r = request_link(
-            &h,
-            &app,
-            "same@example.com",
-            &format!("198.51.100.{}", 30 + i),
-        )
-        .await;
+        let r = request_link(&app, "same@example.com", &format!("198.51.100.{}", 30 + i)).await;
         assert_eq!(r.status, StatusCode::OK);
     }
     let r = request_link(&app, "same@example.com", "198.51.100.40").await;

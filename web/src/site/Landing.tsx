@@ -95,6 +95,7 @@ export function Landing() {
             <div>
               <h3>Sign up and build</h3>
               <p>The console has projects, API keys, payment methods, webhooks, customers, subscriptions, balance and payouts. New projects start in test mode with low limits.</p>
+              <Btn href="/console/signup">Create an account</Btn>
               <Btn href="/console">Sign in</Btn>
             </div>
             <div>
@@ -117,7 +118,7 @@ export function Landing() {
             </div>
             <div>
               <h3>Live</h3>
-              <p>Live prices have not been published yet. Plans are a monthly fee plus a fee on volume, and they are set per project. Ask the operator for an invite and the current terms.</p>
+              <p>Live prices have not been published yet. Plans are a monthly fee plus a fee on volume, and they are set per project. Create an account to try test mode where sign up is open, or ask the operator for an invite. Ask the operator for the current terms before going live.</p>
             </div>
           </div>
         </section>

@@ -61,13 +61,27 @@ export function LoginPage() {
   const [pw, setPw] = useState('');
   const [challenge, setChallenge] = useState<string | null>(null);
   const [recovery, setRecovery] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    api<{ open: boolean }>('GET', '/signup/status').then(r => setOpen(r.open), () => setOpen(false));
+  }, []);
   if (challenge) return <SecondStep challenge={challenge} recovery={recovery} setRecovery={setRecovery} />;
   return (
     <AuthForm
       title="Payment gateway"
-      sub="Sign in to your console. Accounts are by invite."
+      sub={open ? 'Sign in to your console, or create an account.' : 'Sign in to your console. Accounts are by invite.'}
       label="Sign in"
-      footer={<p class="muted"><a href={href('/reset')}>Forgot your password?</a></p>}
+      footer={
+        <p class="muted">
+          <a href={href('/reset')}>Forgot your password?</a>
+          {open ? (
+            <>
+              {' '}
+              <a href={href('/signup')}>Create an account</a>
+            </>
+          ) : null}
+        </p>
+      }
       onSubmit={async () => {
         const m = await api<Me>('POST', '/login', { email, password: pw });
         if (m.two_factor) {
@@ -218,6 +232,87 @@ export function ConfirmEmailPage(props: { token: string }) {
       <p class="muted">{`Your sign in email is now ${state.email}.`}</p>
       <p><a href="/console">Continue</a></p>
     </AuthScreen>
+  );
+}
+
+export function SignupRequestPage() {
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState<'loading' | 'closed' | 'form' | 'sent'>('loading');
+  useEffect(() => {
+    api<{ open: boolean }>('GET', '/signup/status').then(r => setState(r.open ? 'form' : 'closed'), () => setState('closed'));
+  }, []);
+  if (state === 'loading') return <AuthScreen>{null}</AuthScreen>;
+  if (state === 'closed') {
+    return (
+      <AuthScreen>
+        <h1>Sign up is closed</h1>
+        <p class="muted">Accounts on this gateway are by invite. Ask the operator for one.</p>
+        <p><a href={href('/')}>Back to sign in</a></p>
+      </AuthScreen>
+    );
+  }
+  if (state === 'sent') {
+    return (
+      <AuthScreen>
+        <h1>Check your email</h1>
+        <p class="muted">If that address can create an account, a link is on its way. It works once and expires in 1 hour.</p>
+        <p><a href={href('/')}>Back to sign in</a></p>
+      </AuthScreen>
+    );
+  }
+  return (
+    <AuthForm
+      title="Create an account"
+      sub="Enter your email and we will send a link to confirm it and choose a password. New projects start in test mode."
+      label="Send link"
+      footer={<p class="muted">Already have an account? <a href={href('/')}>Sign in</a></p>}
+      onSubmit={async () => {
+        await api('POST', '/signup/request', { email });
+        setState('sent');
+      }}
+    >
+      <TextField label="Email" type="email" autocomplete="username" required value={email} onInput={setEmail} />
+    </AuthForm>
+  );
+}
+
+export function SignupCompletePage(props: { token: string }) {
+  const [info, setInfo] = useState<{ email: string; terms_version?: string | null } | null | false>(null);
+  const [pw, setPw] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => {
+    api<{ email: string; terms_version?: string | null }>('GET', `/signup/info/${encodeURIComponent(props.token)}`).then(setInfo, () => setInfo(false));
+  }, []);
+  if (info === null) return <AuthScreen>{null}</AuthScreen>;
+  if (info === false) {
+    return (
+      <AuthScreen>
+        <h1>Link not valid</h1>
+        <p class="muted">It may have expired or already been used.</p>
+        <p><a href={href('/signup')}>Ask for a new link</a></p>
+      </AuthScreen>
+    );
+  }
+  return (
+    <AuthForm
+      title="Choose a password"
+      sub={`Your address ${info.email} is confirmed. Create a password to finish.`}
+      label="Create account"
+      onSubmit={async () => {
+        const m = await api<Me>('POST', '/signup', { token: props.token, email: info.email, password: pw, accept_terms: info.terms_version ? agreed : undefined });
+        setSession(m);
+        location.replace('/console');
+      }}
+    >
+      <TextField label="Password (10+ characters)" type="password" autocomplete="new-password" required minLength={10} value={pw} onInput={setPw} />
+      {info.terms_version ? (
+        <Check checked={agreed} onChange={setAgreed}>
+          <span>
+            I accept the <a href="/legal/terms" target="_blank" rel="noopener">terms</a> and the <a href="/legal/privacy" target="_blank" rel="noopener">privacy policy</a>
+          </span>
+        </Check>
+      ) : null}
+    </AuthForm>
   );
 }
 

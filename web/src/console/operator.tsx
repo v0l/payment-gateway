@@ -264,6 +264,8 @@ interface Account {
   is_operator: boolean;
   last_login?: string | null;
   terms_version?: string | null;
+  email_verified?: boolean;
+  source?: string;
   disabled: boolean;
 }
 
@@ -316,7 +318,7 @@ function AdminBody() {
           ) : !accounts.data ? (
             <Skeleton />
           ) : (
-            <Table head={['Email', 'Role', 'Last sign-in', 'Status', '']}>
+            <Table head={['Email', 'Role', 'Source', 'Last sign-in', 'Status', '']}>
               {accounts.data.map(a => (
                 <tr key={a.id}>
                   <td>
@@ -324,6 +326,7 @@ function AdminBody() {
                     <div class="muted">{a.terms_version ? `Terms ${a.terms_version}` : 'Terms not accepted'}</div>
                   </td>
                   <td class="muted">{a.is_operator ? 'Operator' : 'Customer'}</td>
+                  <td class="muted">{`${a.source === 'self_serve' ? 'Self serve' : 'Invite'}, ${a.email_verified ? 'verified' : 'not verified'}`}</td>
                   <td class="muted">{a.last_login ? fmtWhen(a.last_login) : 'Never'}</td>
                   <td><Pill status={a.disabled ? 'failed' : 'active'} word={a.disabled ? 'Disabled' : 'Active'} /></td>
                   <td class="num">

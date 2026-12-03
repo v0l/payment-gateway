@@ -18,6 +18,12 @@ All variables are validated at start and every problem is reported at once with 
 
 `GATEWAY_ALLOW_MOCK` is for tests only. Never set it in production.
 
+## Open sign up
+
+By default accounts are created only from operator invites. Set `GATEWAY_OPEN_SIGNUP=1` to let anyone create an account from the console sign up page. The visitor enters an email address, receives a link that works once and expires in 1 hour, and chooses a password. The link proves the address, so the account is marked verified. The response to a request is the same whether or not the address already has an account, and an existing owner is never mailed a link.
+
+The gateway refuses to start with open sign up on and no `SMTP_URL`, because links could not be sent. Requests are rate limited per IP (`RATE_SIGNUP_IP`) and per address (`RATE_RESET_EMAIL`). With `GATEWAY_TERMS_VERSION` set, the sign up page asks for acceptance. New accounts get one project in test mode with the usual low limits. The Accounts page shows whether each account came from an invite or from self serve sign up and whether it is verified, and an operator can disable any account.
+
 ## Database
 
 Create an empty database and a user with full rights on it. Migrations run on start and are forward only. Use MariaDB 11.4 or a compatible MySQL. Size the pool with `DB_MAX_CONNECTIONS` (default 10) across all replicas.

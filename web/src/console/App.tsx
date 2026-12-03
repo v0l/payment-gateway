@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { LocationProvider, useLocation } from 'preact-iso';
 import { exec } from 'preact-iso/router';
 import { api, getSession, setSession, useSession, type Me } from './api';
-import { ConfirmEmailPage, InvitePage, LoginPage, TermsPage, ResetConfirmPage, ResetRequestPage } from './auth';
+import { ConfirmEmailPage, InvitePage, LoginPage, SignupCompletePage, SignupRequestPage, TermsPage, ResetConfirmPage, ResetRequestPage } from './auth';
 import { go } from './nav';
 import { NewProject, OperatorTenants, SupportView, Admin, SharedAdmin, PlatformPlans, TreasuryPage, PayoutQueue } from './operator';
 import { Home } from './home';
@@ -87,6 +87,8 @@ const SIGNED_IN: Route[] = [
 
 const ANONYMOUS: Route[] = [
   ['/console/invite/:token', p => <InvitePage token={p.token} />],
+  ['/console/signup/:token', p => <SignupCompletePage token={p.token} />],
+  ['/console/signup', () => <SignupRequestPage />],
   ['/console/reset/:token', p => <ResetConfirmPage token={p.token} />],
   ['/console/confirm-email/:token', p => <ConfirmEmailPage token={p.token} />],
   ['/console/reset', () => <ResetRequestPage />],

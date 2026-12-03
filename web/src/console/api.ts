@@ -76,7 +76,7 @@ export function useSession(): Session {
   return session;
 }
 
-const OPEN_PATHS = ['/login', '/login/2fa', '/signup'];
+const OPEN_PATHS = ['/login', '/login/2fa', '/signup', '/signup/request'];
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
