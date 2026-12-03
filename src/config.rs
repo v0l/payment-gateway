@@ -28,6 +28,7 @@ pub struct Config {
     pub payout_lnd: Option<PayoutLnd>,
     pub payout_policy: crate::payouts::PayoutPolicy,
     pub solvency_tolerance_sats: u64,
+    pub backup_max_age_hours: u64,
     pub chain: Option<crate::providers::xpub::ChainConfig>,
     pub rate: crate::ratelimit::RateConfig,
 }
@@ -307,6 +308,12 @@ impl Config {
             0,
             21_000_000u64 * 100_000_000,
         );
+        let backup_max_age_hours = env.number(
+            "BACKUP_MAX_AGE_HOURS",
+            crate::ops::runs::DEFAULT_MAX_AGE_HOURS,
+            1,
+            24 * 365,
+        );
         let chain = Self::chain(&mut env);
         let rate = crate::ratelimit::RateConfig::from_env(&mut env);
         env.finish()?;
@@ -334,6 +341,7 @@ impl Config {
             payout_lnd,
             payout_policy,
             solvency_tolerance_sats,
+            backup_max_age_hours,
             chain,
             rate,
         })

@@ -54,6 +54,7 @@ const AUDITED: &[(&str, &str)] = &[
         "ProviderEnabled",
     ),
     ("POST /admin/invites", "InviteCreated"),
+    ("POST /admin/ops-runs", "OpsRunRecorded"),
     ("POST /admin/shared", "SharedProviderCreated"),
     ("POST /admin/shared/{id}", "SharedProviderUpdated"),
     (

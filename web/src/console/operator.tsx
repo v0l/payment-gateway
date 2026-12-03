@@ -649,6 +649,7 @@ const STUCK_LABELS: Record<string, string> = {
   withdrawal_sending: 'Withdrawal stuck sending',
   unconfirmed_receipt: 'On-chain receipt unconfirmed',
   paid_without_webhook: 'Paid, webhook not delivered',
+  backup_stale: 'Backup is stale',
 };
 
 function stuckHref(link: string): string {

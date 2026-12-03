@@ -19,6 +19,7 @@ pub const ALERT_KIND: &str = "treasury_alert";
 #[derive(Default)]
 pub struct Settings {
     tolerance_msat: AtomicU64,
+    backup_max_age_hours: AtomicU64,
 }
 
 impl Settings {
@@ -28,6 +29,17 @@ impl Settings {
 
     pub fn set_tolerance_msat(&self, v: u64) {
         self.tolerance_msat.store(v, Ordering::Relaxed);
+    }
+
+    pub fn backup_max_age_hours(&self) -> u64 {
+        match self.backup_max_age_hours.load(Ordering::Relaxed) {
+            0 => crate::ops::runs::DEFAULT_MAX_AGE_HOURS,
+            v => v,
+        }
+    }
+
+    pub fn set_backup_max_age_hours(&self, v: u64) {
+        self.backup_max_age_hours.store(v, Ordering::Relaxed);
     }
 }
 

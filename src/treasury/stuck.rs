@@ -13,6 +13,7 @@ pub enum StuckKind {
     WithdrawalSending,
     UnconfirmedReceipt,
     PaidWithoutWebhook,
+    BackupStale,
 }
 
 impl StuckKind {
@@ -22,6 +23,7 @@ impl StuckKind {
             Self::WithdrawalSending => "withdrawal_sending",
             Self::UnconfirmedReceipt => "unconfirmed_receipt",
             Self::PaidWithoutWebhook => "paid_without_webhook",
+            Self::BackupStale => "backup_stale",
         }
     }
 }

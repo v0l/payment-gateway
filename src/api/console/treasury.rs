@@ -17,6 +17,15 @@ pub(super) struct TreasuryPage {
     stuck: Vec<treasury::StuckItem>,
 }
 
+async fn stale_backup(s: &AppState) -> Result<Option<crate::ops::runs::Stale>, ApiError> {
+    Ok(crate::ops::runs::stale_backup(
+        s.pool(),
+        s.service.clock.now(),
+        s.service.treasury.backup_max_age_hours(),
+    )
+    .await?)
+}
+
 pub(super) async fn admin_treasury(
     sess: Session,
     State(s): State<AppState>,
@@ -25,12 +34,17 @@ pub(super) async fn admin_treasury(
     let totals = treasury::totals(s.pool()).await?;
     let latest = treasury::latest_run(s.pool()).await?;
     let details = treasury::latest_details(s.pool()).await?;
-    let stuck = treasury::find_stuck(
-        s.pool(),
-        s.service.clock.now(),
-        crate::service::UNCONFIRMED_GRACE_SECS,
-    )
-    .await?;
+    let now = s.service.clock.now();
+    let mut stuck = treasury::find_stuck(s.pool(), now, crate::service::UNCONFIRMED_GRACE_SECS).await?;
+    if let Some(stale) = stale_backup(&s).await? {
+        stuck.push(treasury::StuckItem {
+            kind: treasury::StuckKind::BackupStale,
+            tenant_id: 0,
+            reference: stale.message,
+            since: stale.since.unwrap_or(now),
+            link: "#/treasury".into(),
+        });
+    }
     Ok(Json(TreasuryPage {
         assets: latest.as_ref().map(|r| r.assets),
         difference: latest.as_ref().map(|r| r.difference),
@@ -72,9 +86,12 @@ pub(super) async fn admin_treasury_banner(
     State(s): State<AppState>,
 ) -> ApiResult<Value> {
     sess.operator(&s)?;
-    let alerts = treasury::latest_run(s.pool())
+    let mut alerts = treasury::latest_run(s.pool())
         .await?
         .map(|r| r.alert_list())
         .unwrap_or_default();
+    if let Some(stale) = stale_backup(&s).await? {
+        alerts.push(format!("Backup: {}", stale.message));
+    }
     Ok(Json(json!({"alerts": alerts})))
 }

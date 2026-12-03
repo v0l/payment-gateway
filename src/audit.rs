@@ -110,6 +110,7 @@ pub enum Action {
     ProjectDeleteCancelled,
     PayoutDestinationVerified,
     TermsAccepted,
+    OpsRunRecorded,
 }
 
 impl Action {
@@ -219,6 +220,7 @@ impl Action {
             Self::PlatformCredited => "platform.credited",
             Self::PlatformAccountSet => "platform.account_set",
             Self::TermsAccepted => "terms.accepted",
+            Self::OpsRunRecorded => "ops_run.recorded",
         }
     }
 }

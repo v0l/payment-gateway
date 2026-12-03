@@ -187,6 +187,9 @@ async fn serve() -> Result<()> {
         .treasury
         .set_tolerance_msat(config.solvency_tolerance_sats * 1000);
     service
+        .treasury
+        .set_backup_max_age_hours(config.backup_max_age_hours);
+    service
         .payouts
         .set_tenant_nodes(Some(Arc::new(payment_gateway::payouts::LndTenantNodes {
             sat_per_vbyte,

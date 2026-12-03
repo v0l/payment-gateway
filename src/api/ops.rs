@@ -231,6 +231,7 @@ async fn refresh_gauges(s: &AppState) {
         },
     );
     treasury_gauges(s).await;
+    ops_run_gauges(s).await;
     if let Ok(Some((pending, oldest))) = db::pending_delivery_stats(pool, chrono::Utc::now()).await
     {
         m.set("gateway_webhook_pending", &[], pending as f64);
@@ -239,6 +240,35 @@ async fn refresh_gauges(s: &AppState) {
             &[],
             oldest as f64,
         );
+    }
+}
+
+async fn ops_run_gauges(s: &AppState) {
+    use crate::ops::runs;
+    let m = &s.service.metrics;
+    let pool = s.pool();
+    let now = s.service.clock.now();
+    if let Ok(Some(ok)) = runs::last_ok(pool, "backup").await {
+        m.set(
+            "gateway_last_backup_timestamp_seconds",
+            &[],
+            ok.finished.timestamp() as f64,
+        );
+        if let Some(size) = ok.size_bytes {
+            m.set("gateway_last_backup_size_bytes", &[], size as f64);
+        }
+    }
+    if let Ok(Some(ok)) = runs::last_ok(pool, "restore_drill").await {
+        m.set(
+            "gateway_last_restore_drill_timestamp_seconds",
+            &[],
+            ok.finished.timestamp() as f64,
+        );
+    }
+    for kind in runs::KINDS {
+        if let Ok(n) = runs::failures(pool, kind, now).await {
+            m.set("gateway_ops_run_failures", &[("kind", kind)], n as f64);
+        }
     }
 }
 
