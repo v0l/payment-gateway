@@ -24,6 +24,8 @@ By default accounts are created only from operator invites. Set `GATEWAY_OPEN_SI
 
 The gateway refuses to start with open sign up on and no `SMTP_URL`, because links could not be sent. Requests are rate limited per IP (`RATE_SIGNUP_IP`) and per address (`RATE_RESET_EMAIL`). With `GATEWAY_TERMS_VERSION` set, the sign up page asks for acceptance. New accounts get one project in test mode with the usual low limits. The Accounts page shows whether each account came from an invite or from self serve sign up and whether it is verified, and an operator can disable any account.
 
+The landing page sentence about pricing is static and covers both cases: it offers sign up where it is open and an invite where it is not. It does not change with the flag.
+
 ## Database
 
 Create an empty database and a user with full rights on it. Migrations run on start and are forward only. Use MariaDB 11.4 or a compatible MySQL. Size the pool with `DB_MAX_CONNECTIONS` (default 10) across all replicas.
