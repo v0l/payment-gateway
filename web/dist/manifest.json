@@ -26,7 +26,7 @@
     "src": "_ui-DfaVEm2U.css"
   },
   "console.html": {
-    "file": "assets/console-DL7eltc2.js",
+    "file": "assets/console-BYtnVfv3.js",
     "name": "console",
     "src": "console.html",
     "isEntry": true,
@@ -94,12 +94,12 @@
     ]
   },
   "src/site/site.ts": {
-    "file": "assets/site-BJxiW4VG.js",
+    "file": "assets/site-chDPE5ZT.js",
     "name": "site",
     "src": "src/site/site.ts",
     "isEntry": true,
     "css": [
-      "assets/site-Bhenw7yT.css",
+      "assets/site-DqQeZDRs.css",
       "assets/tokens-BoNFgtfW.css",
       "assets/shell-CJAASVfc.css"
     ]
