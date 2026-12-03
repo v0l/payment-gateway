@@ -80,18 +80,14 @@ impl Service {
             Some(sa) => crate::shared::shared_key(sa.shared_provider_id),
             None => receive_cfg.as_ref().map(|c| c.id).unwrap_or(cfg.id),
         };
-        let provider = self
-            .registry
-            .get(cfg.id)
-            .await
-            .map_err(|e| Error::Upstream(format!("provider unavailable: {e:#}")))?;
+        let provider =
+            self.registry.get(cfg.id).await.map_err(|e| {
+                Error::provider_unavailable(format!("{e:#}")).for_method(&cfg.method)
+            })?;
         let receive = match &receive_cfg {
-            Some(c) => Some(
-                self.registry
-                    .get(c.id)
-                    .await
-                    .map_err(|e| Error::Upstream(format!("provider unavailable: {e:#}")))?,
-            ),
+            Some(c) => Some(self.registry.get(c.id).await.map_err(|e| {
+                Error::provider_unavailable(format!("{e:#}")).for_method(&cfg.method)
+            })?),
             None => None,
         };
         let (mut success_url, cancel_url) = self.return_urls(tenant, &p);
@@ -128,17 +124,16 @@ impl Service {
                 if p.customer_ref.as_deref() != Some(saved.customer_ref.as_str()) {
                     return invalid("saved method belongs to a different customer");
                 }
-                let c = provider
-                    .charge_saved(&saved, req)
-                    .await
-                    .map_err(|e| Error::Upstream(format!("charge failed: {e:#}")))?;
+                let c = provider.charge_saved(&saved, req).await.map_err(|e| {
+                    Error::provider_rejected(format!("charge failed: {e:#}"))
+                        .for_method(&cfg.method)
+                })?;
                 (c, true)
             }
             None => (
-                provider
-                    .create(req)
-                    .await
-                    .map_err(|e| Error::Upstream(format!("provider error: {e:#}")))?,
+                provider.create(req).await.map_err(|e| {
+                    Error::provider_rejected(format!("{e:#}")).for_method(&cfg.method)
+                })?,
                 false,
             ),
         };

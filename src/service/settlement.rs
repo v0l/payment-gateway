@@ -326,7 +326,7 @@ impl Service {
             .registry
             .get(provider_id)
             .await
-            .map_err(|e| Error::Upstream(format!("{e:#}")))?;
+            .map_err(|e| Error::provider_unavailable(format!("{e:#}")))?;
         let mut settled = 0;
         for attempt in db::pending_attempts_of_provider(&self.pool, provider_id).await? {
             match provider.reconcile(&attempt).await {

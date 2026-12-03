@@ -6,6 +6,8 @@ The API is versioned by path prefix. Inside `/v1` changes are additive only: new
 
 ## v1 (current)
 
+- The `error` string of a 502 `upstream_error` is now a fixed message (`provider unavailable`, `provider rejected the request` or `exchange rate unavailable`) instead of the provider's own text, and the error gains `provider_method` when known. Failed refunds store `provider rejected the request` as `error`. The code is unchanged.
+
 - New endpoints `GET /v1/balance` and `GET /v1/ledger` and the key scope `ledger:read`, so apps can read the custody balance (available, reserved, total) and their ledger entries. Existing keys do not get the scope unless they are `admin`.
 
 - New event `attempt.received`, sent once per on-chain output when a deposit is first seen and not yet confirmed (`onchain` and `fixedfloat` attempts). `data.detail` carries `attempt_id`, `method`, `txid`, `reference` and `amount` in msats. Its payment snapshot is still pending. `payment.paid` is unchanged and follows when the deposit confirms. Purely additive, existing webhook filter setups can subscribe with `attempt.*`.

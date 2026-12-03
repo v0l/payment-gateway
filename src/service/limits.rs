@@ -30,7 +30,7 @@ impl Service {
         for (currency, amount) in db::volume_since_by_currency(ex, tenant_id, since).await? {
             let converted = rates::convert(self.rates.as_ref(), amount, &currency, LIMIT_CURRENCY)
                 .await
-                .map_err(|e| Error::Upstream(format!("rate lookup failed: {e}")))?;
+                .map_err(|e| Error::rate_unavailable(format!("rate lookup failed: {e:#}")))?;
             total = total.saturating_add(converted);
         }
         Ok(total)
@@ -57,7 +57,7 @@ impl Service {
     ) -> Result<()> {
         let converted = rates::convert(self.rates.as_ref(), amount, currency, LIMIT_CURRENCY)
             .await
-            .map_err(|e| Error::Upstream(format!("rate lookup failed: {e}")))?;
+            .map_err(|e| Error::rate_unavailable(format!("rate lookup failed: {e:#}")))?;
         if converted > limits.amount_per_payment {
             return Err(Error::LimitExceeded(LimitHit::new(
                 "amount_per_payment",

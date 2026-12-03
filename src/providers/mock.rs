@@ -52,6 +52,7 @@ pub struct MockProvider {
     pub refunds: Mutex<Vec<RefundRequest>>,
     pub fail_create: Mutex<bool>,
     pub fail_refund: Mutex<bool>,
+    pub fail_with: Mutex<Option<String>>,
     pub watch_starts: Mutex<Vec<Option<String>>>,
     pub wallet: Mutex<Vec<super::WalletBalance>>,
     pub fail_wallet: Mutex<bool>,
@@ -59,6 +60,13 @@ pub struct MockProvider {
 }
 
 impl MockProvider {
+    fn check_fail_with(&self) -> Result<()> {
+        if let Some(m) = self.fail_with.lock().unwrap().clone() {
+            bail!("{m}");
+        }
+        Ok(())
+    }
+
     pub fn new(method: &'static str, config: Value) -> Self {
         Self {
             method,
@@ -71,6 +79,7 @@ impl MockProvider {
             refunds: Default::default(),
             fail_create: Default::default(),
             fail_refund: Default::default(),
+            fail_with: Default::default(),
             watch_starts: Default::default(),
             wallet: Default::default(),
             fail_wallet: Default::default(),
@@ -117,6 +126,7 @@ impl Provider for MockProvider {
     }
 
     async fn create(&self, req: AttemptRequest) -> Result<CreatedAttempt> {
+        self.check_fail_with()?;
         if *self.fail_create.lock().unwrap() {
             bail!("mock create failure");
         }
@@ -277,7 +287,13 @@ impl Provider for MockProvider {
         Ok(format!("recv-addr-{n}"))
     }
 
+    async fn capture_return(&self, _attempt: &AttemptRow) -> Result<Option<ProviderEvent>> {
+        self.check_fail_with()?;
+        Ok(None)
+    }
+
     async fn refund(&self, _attempt: &AttemptRow, req: RefundRequest) -> Result<RefundOutcome> {
+        self.check_fail_with()?;
         if *self.fail_refund.lock().unwrap() {
             bail!("mock refund failure");
         }
@@ -295,6 +311,7 @@ impl Provider for MockProvider {
         saved: &SavedMethodRow,
         req: AttemptRequest,
     ) -> Result<CreatedAttempt> {
+        self.check_fail_with()?;
         if *self.fail_create.lock().unwrap() {
             bail!("mock charge failure");
         }

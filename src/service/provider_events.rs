@@ -226,11 +226,12 @@ impl Service {
             .registry
             .get(attempt.provider_config_id)
             .await
-            .map_err(|e| Error::Upstream(format!("provider unavailable: {e:#}")))?;
-        let event = provider
-            .capture_return(&attempt)
-            .await
-            .map_err(|e| Error::Upstream(format!("capture failed: {e:#}")))?;
+            .map_err(|e| {
+                Error::provider_unavailable(format!("{e:#}")).for_method(&attempt.method)
+            })?;
+        let event = provider.capture_return(&attempt).await.map_err(|e| {
+            Error::provider_rejected(format!("capture failed: {e:#}")).for_method(&attempt.method)
+        })?;
         if let Some(event) = event {
             self.apply_event(attempt.watch_provider_id, event).await?;
         }

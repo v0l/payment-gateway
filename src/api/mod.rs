@@ -171,9 +171,16 @@ impl From<Error> for ApiError {
                 .cloned();
                 e
             }
-            Error::Upstream(m) => {
-                log::warn!("upstream error: {}", crate::logsafe::clean(&m));
-                Self::new(StatusCode::BAD_GATEWAY, m)
+            Error::Upstream(u) => {
+                log::warn!("upstream error: {}", crate::logsafe::clean(&u.detail));
+                let mut e = Self::new(StatusCode::BAD_GATEWAY, u.class.public_message().into());
+                let mut extra = serde_json::Map::new();
+                extra.insert("code".into(), json!("upstream_error"));
+                if let Some(m) = u.provider_method {
+                    extra.insert("provider_method".into(), json!(m));
+                }
+                e.extra = Some(extra);
+                e
             }
             Error::Internal(e) => {
                 log::error!("{}", crate::logsafe::clean(&format!("{e:#}")));

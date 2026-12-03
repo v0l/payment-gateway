@@ -77,7 +77,7 @@ impl Service {
         for (cur, volume, count) in db::metered_paid(&self.pool, tenant_id, start, end).await? {
             let converted = rates::convert(self.rates.as_ref(), volume, &cur, currency)
                 .await
-                .map_err(|e| Error::Upstream(format!("rate lookup failed: {e}")))?;
+                .map_err(|e| Error::rate_unavailable(format!("rate lookup failed: {e:#}")))?;
             used.count += count;
             used.volume = used.volume.saturating_add(converted);
         }

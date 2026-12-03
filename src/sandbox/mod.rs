@@ -557,7 +557,7 @@ impl Sandbox {
                     .customer
                     .pay_invoice(bolt11)
                     .await
-                    .map_err(|e| Error::Upstream(format!("{e:#}")))?;
+                    .map_err(|e| Error::provider_rejected(format!("{e:#}")))?;
                 Ok(format!(
                     "paid invoice from the customer wallet (preimage {preimage})"
                 ))
@@ -573,10 +573,10 @@ impl Sandbox {
                     .customer
                     .send_coins(address, sats)
                     .await
-                    .map_err(|e| Error::Upstream(format!("{e:#}")))?;
+                    .map_err(|e| Error::provider_rejected(format!("{e:#}")))?;
                 self.mine(1)
                     .await
-                    .map_err(|e| Error::Upstream(format!("{e:#}")))?;
+                    .map_err(|e| Error::provider_unavailable(format!("{e:#}")))?;
                 Ok(format!(
                     "sent {sats} sats on-chain ({txid}) and mined a block"
                 ))

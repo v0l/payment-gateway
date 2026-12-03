@@ -36,8 +36,61 @@ pub enum Error {
     Conflict(String),
     DisputeOpen,
     LimitExceeded(crate::limits::LimitHit),
-    Upstream(String),
+    Upstream(UpstreamError),
     Internal(anyhow::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamClass {
+    ProviderUnavailable,
+    ProviderRejected,
+    RateUnavailable,
+}
+
+impl UpstreamClass {
+    pub fn public_message(self) -> &'static str {
+        match self {
+            Self::ProviderUnavailable => "provider unavailable",
+            Self::ProviderRejected => "provider rejected the request",
+            Self::RateUnavailable => "exchange rate unavailable",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct UpstreamError {
+    pub class: UpstreamClass,
+    pub detail: String,
+    pub provider_method: Option<String>,
+}
+
+impl Error {
+    pub fn upstream(class: UpstreamClass, detail: impl std::fmt::Display) -> Self {
+        Error::Upstream(UpstreamError {
+            class,
+            detail: detail.to_string(),
+            provider_method: None,
+        })
+    }
+
+    pub fn provider_unavailable(e: impl std::fmt::Display) -> Self {
+        Self::upstream(UpstreamClass::ProviderUnavailable, e)
+    }
+
+    pub fn provider_rejected(e: impl std::fmt::Display) -> Self {
+        Self::upstream(UpstreamClass::ProviderRejected, e)
+    }
+
+    pub fn rate_unavailable(e: impl std::fmt::Display) -> Self {
+        Self::upstream(UpstreamClass::RateUnavailable, e)
+    }
+
+    pub fn for_method(mut self, method: &str) -> Self {
+        if let Error::Upstream(u) = &mut self {
+            u.provider_method = Some(method.to_string());
+        }
+        self
+    }
 }
 
 impl From<anyhow::Error> for Error {

@@ -236,13 +236,13 @@ impl Service {
             &p.currency,
         )
         .await
-        .map_err(|e| Error::Upstream(format!("fee calculation failed: {e}")))?;
+        .map_err(|e| Error::rate_unavailable(format!("fee calculation failed: {e:#}")))?;
         let total = p.amount.saturating_add(fee);
         let charge_cur =
             charge_currency(&cfg.method, &p.currency).map_err(|e| Error::Invalid(e.to_string()))?;
         let mut charge = rates::convert(self.rates.as_ref(), total, &p.currency, &charge_cur)
             .await
-            .map_err(|e| Error::Upstream(format!("rate lookup failed: {e}")))?;
+            .map_err(|e| Error::rate_unavailable(format!("rate lookup failed: {e:#}")))?;
         if charge_cur == "BTC" {
             charge = charge.div_ceil(1000) * 1000;
         }

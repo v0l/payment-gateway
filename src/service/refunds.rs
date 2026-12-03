@@ -175,7 +175,12 @@ impl Service {
                 .await?;
             }
             Err(e) => {
-                let msg = format!("{e:#}");
+                log::warn!(
+                    "refund {refund_id} failed at provider for tenant {}: {}",
+                    tenant.id,
+                    crate::logsafe::clean(&format!("{e:#}"))
+                );
+                let msg = UpstreamClass::ProviderRejected.public_message().to_string();
                 failure = Some(msg.clone());
                 db::finish_refund(&mut *tx, refund_id, "failed", None, Some(&msg)).await?;
                 self.post_refund_reversal(&mut tx, tenant.id, &attempt, refund_id, charge)

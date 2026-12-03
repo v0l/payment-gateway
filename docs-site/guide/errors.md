@@ -21,7 +21,7 @@ Every error response has the same shape. `error` is a string and stays a string 
 | 409 | `dispute_open` | A refund was requested while the payment has an open dispute. Send `force: true` to refund anyway. |
 | 413 | `payload_too_large` | The body is over 1 MiB. |
 | 429 | `rate_limited` | Too many requests. Wait for the `Retry-After` header. |
-| 502 | `upstream_error` | A provider failed. Retry later. |
+| 502 | `upstream_error` | A provider or the exchange rate source failed. The message is one of `provider unavailable`, `provider rejected the request` or `exchange rate unavailable`, never the provider's own text, and `provider_method` names the method when known. Retry later. |
 | 500 | `internal_error` | Unexpected failure. Retry with the same idempotency key. |
 
 Retry 429, 502 and 5xx with backoff. Do not retry other 4xx without changing the request.
