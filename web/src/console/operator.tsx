@@ -318,15 +318,15 @@ function AdminBody() {
           ) : !accounts.data ? (
             <Skeleton />
           ) : (
-            <Table head={['Email', 'Role', 'Source', 'Last sign-in', 'Status', '']}>
+            <Table head={['Email', 'Role', 'Last sign-in', 'Status', '']}>
               {accounts.data.map(a => (
                 <tr key={a.id}>
                   <td>
                     {a.email}
+                    <div class="muted">{`${a.source === 'self_serve' ? 'Self serve' : 'Invite'}, ${a.email_verified ? 'verified' : 'not verified'}`}</div>
                     <div class="muted">{a.terms_version ? `Terms ${a.terms_version}` : 'Terms not accepted'}</div>
                   </td>
                   <td class="muted">{a.is_operator ? 'Operator' : 'Customer'}</td>
-                  <td class="muted">{`${a.source === 'self_serve' ? 'Self serve' : 'Invite'}, ${a.email_verified ? 'verified' : 'not verified'}`}</td>
                   <td class="muted">{a.last_login ? fmtWhen(a.last_login) : 'Never'}</td>
                   <td><Pill status={a.disabled ? 'failed' : 'active'} word={a.disabled ? 'Disabled' : 'Active'} /></td>
                   <td class="num">

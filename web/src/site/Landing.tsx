@@ -95,8 +95,10 @@ export function Landing() {
             <div>
               <h3>Sign up and build</h3>
               <p>The console has projects, API keys, payment methods, webhooks, customers, subscriptions, balance and payouts. New projects start in test mode with low limits.</p>
-              <Btn href="/console/signup">Create an account</Btn>
-              <Btn href="/console">Sign in</Btn>
+              <div class="actions">
+                <Btn href="/console/signup">Create an account</Btn>
+                <Btn href="/console">Sign in</Btn>
+              </div>
             </div>
             <div>
               <h3>Deploy it yourself</h3>
