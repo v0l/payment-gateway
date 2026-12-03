@@ -240,6 +240,19 @@ fn assert_no_secrets(w: &World, text: &str) {
 }
 
 async fn receipt_and_view(w: &World, id: &str) {
+    assert_eq!(id.len(), 64);
+    let unknown = send(
+        &w.h.app,
+        "GET",
+        &format!("/receipt/{}", "0".repeat(64)),
+        None,
+        &[],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    let other = new_payment(&w.h, &w.b, payment_body("other")).await;
+    assert_ne!(other["id"].as_str().unwrap(), id);
     let r = send(
         &w.h.app,
         "GET",
