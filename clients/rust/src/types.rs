@@ -77,6 +77,10 @@ pub struct Payment {
     pub refunds: Vec<Refund>,
     #[serde(default)]
     pub methods: Vec<Value>,
+    #[serde(default)]
+    pub disputed: bool,
+    #[serde(default)]
+    pub dispute_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -303,11 +307,14 @@ pub struct RefundInput {
     pub destination: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempt_id: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub force: bool,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct ListPayments {
     pub status: Option<String>,
+    pub dispute_status: Option<String>,
     pub reference: Option<String>,
     pub customer_ref: Option<String>,
     pub limit: Option<u32>,
@@ -318,6 +325,9 @@ impl ListPayments {
         let mut q = vec![];
         if let Some(v) = &self.status {
             q.push(("status".into(), v.clone()));
+        }
+        if let Some(v) = &self.dispute_status {
+            q.push(("dispute_status".into(), v.clone()));
         }
         if let Some(v) = &self.reference {
             q.push(("reference".into(), v.clone()));

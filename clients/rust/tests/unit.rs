@@ -242,6 +242,27 @@ async fn pager_follows_next_cursor() {
 }
 
 #[tokio::test]
+async fn dispute_filter_is_sent_and_dispute_fields_decode() {
+    let body: &'static str = r#"[{"id":"p1","reference":"r","amount":1,"currency":"EUR","status":"paid","pay_url":"u","disputed":true,"dispute_status":"open"},{"id":"p2","reference":"r","amount":1,"currency":"EUR","status":"paid","pay_url":"u"}]"#;
+    let (url, server) = scripted_server(vec![(200, "", body)]).await;
+    let g = fast(Gateway::new(&url, "k"));
+    let all = g
+        .list_payments(&ListPayments {
+            dispute_status: Some("open".into()),
+            ..Default::default()
+        })
+        .collect()
+        .await
+        .unwrap();
+    assert!(all[0].disputed);
+    assert_eq!(all[0].dispute_status.as_deref(), Some("open"));
+    assert!(!all[1].disputed);
+    assert_eq!(all[1].dispute_status, None);
+    let seen = server.await.unwrap();
+    assert!(seen[0].starts_with("GET /v1/payments?dispute_status=open"));
+}
+
+#[tokio::test]
 async fn import_saved_method_posts_the_card_and_decodes_the_view() {
     let reply = r#"{"id":9,"customer_ref":"c","provider_id":3,"brand":"visa","last4":"4242","exp_month":12,"exp_year":2030}"#;
     let (url, server) = scripted_server(vec![(200, "", reply)]).await;
@@ -508,7 +529,11 @@ async fn balance_and_ledger_use_their_paths_and_filters() {
     let g = fast(Gateway::new(&url, "k"));
     let b = g.get_balance().await.unwrap();
     assert_eq!(
-        (b.balances[0].available, b.balances[0].reserved, b.balances[0].total),
+        (
+            b.balances[0].available,
+            b.balances[0].reserved,
+            b.balances[0].total
+        ),
         (90, 10, 100)
     );
     let rows = g

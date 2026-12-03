@@ -94,6 +94,8 @@ export interface Payment {
   customer_ref: string | null;
   metadata: any;
   pay_url: string;
+  disputed: boolean;
+  dispute_status: DisputeStatus | null;
   attempts: Attempt[];
   refunds: Refund[];
   methods?: Array<Record<string, any>>;
@@ -138,6 +140,7 @@ export interface RefundInput {
   amount?: number;
   destination?: string;
   attempt_id?: number;
+  force?: boolean;
 }
 
 export interface SavedMethod {
@@ -288,8 +291,11 @@ export const WEBHOOK_EVENT_TYPES = [
 
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
+export type DisputeStatus = "open" | "won" | "lost";
+
 export interface ListPaymentsParams {
   status?: string;
+  dispute_status?: DisputeStatus | "any";
   reference?: string;
   customer_ref?: string;
   created_from?: string | number;

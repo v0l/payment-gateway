@@ -87,6 +87,20 @@ test("pagination iterator follows x-next-cursor", async () => {
   assert.match(f.calls[1].url, /cursor=c1/);
 });
 
+test("payments can be filtered by dispute status and refunded with force", async () => {
+  const { gw, f } = client([
+    { status: 200, body: [{ id: "a", disputed: true, dispute_status: "open" }] },
+    { status: 200, body: { id: 1 } },
+  ]);
+  const found = [];
+  for await (const p of gw.listPayments({ dispute_status: "open" })) found.push(p);
+  assert.match(f.calls[0].url, /\/v1\/payments\?dispute_status=open$/);
+  assert.equal(found[0].disputed, true);
+  assert.equal(found[0].dispute_status, "open");
+  await gw.refundPayment("a", { amount: 1, force: true });
+  assert.equal(JSON.parse(f.calls[1].init.body).force, true);
+});
+
 function sent(f, i = 0) {
   const c = f.calls[i];
   return { method: c.init.method, path: c.url.replace("http://gw", ""), body: c.init.body === undefined ? undefined : JSON.parse(c.init.body), headers: c.init.headers };

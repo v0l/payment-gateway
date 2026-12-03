@@ -25,6 +25,20 @@ class LineItemInput(_LineItemRequired, total=False):
     sku: str
 
 
+DISPUTE_STATUSES = ("open", "won", "lost", "any")
+
+
+class Payment(TypedDict, total=False):
+    id: str
+    reference: str
+    amount: int
+    currency: str
+    status: str
+    pay_url: str
+    disputed: bool
+    dispute_status: Optional[str]
+
+
 WEBHOOK_EVENT_TYPES = (
     "payment.created",
     "payment.attempt_created",
@@ -203,11 +217,11 @@ class Gateway:
         key = idempotency_key or new_idempotency_key()
         return self._send("POST", f"/v1/payments/{urllib.parse.quote(payment_id)}/refund", fields, key)[0]
 
-    def list_payments_page(self, **params) -> Tuple[list, Optional[str]]:
-        return self._page("/v1/payments", params)
+    def list_payments_page(self, dispute_status: Optional[str] = None, **params) -> Tuple[List[Payment], Optional[str]]:
+        return self._page("/v1/payments", {**params, "dispute_status": dispute_status})
 
-    def list_payments(self, **params) -> Iterator[dict]:
-        return self._iterate("/v1/payments", params)
+    def list_payments(self, dispute_status: Optional[str] = None, **params) -> Iterator[Payment]:
+        return self._iterate("/v1/payments", {**params, "dispute_status": dispute_status})
 
     def create_withdrawal(self, idempotency_key: Optional[str] = None, **fields) -> dict:
         key = idempotency_key or new_idempotency_key()

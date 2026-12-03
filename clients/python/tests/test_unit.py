@@ -219,6 +219,12 @@ class ClientTests(unittest.TestCase):
         gw.cancel_subscription(7)
         self.assertEqual(self.sent(calls)[3], {})
 
+    def test_list_payments_filters_by_dispute_status(self):
+        gw, calls, _ = self.make([(200, [{"id": "a", "disputed": True, "dispute_status": "open"}], {})])
+        found = list(gw.list_payments(dispute_status="open", status="paid"))
+        self.assertTrue(calls[0][1].endswith("/v1/payments?status=paid&dispute_status=open"))
+        self.assertEqual(found[0]["dispute_status"], "open")
+
     def test_list_subscriptions_filters_and_pages(self):
         gw, calls, _ = self.make([(200, [{"id": 1}], {"x-next-cursor": "c1"}), (200, [{"id": 2}], {}), (200, [], {})])
         ids = [s["id"] for s in gw.list_subscriptions(customer_ref="c", status="active", limit=1)]
