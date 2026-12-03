@@ -68,6 +68,69 @@ async fn receipt(h: &Harness, id: &str) -> (StatusCode, String) {
 }
 
 #[tokio::test]
+async fn receipt_escapes_every_free_text_field() {
+    let h = harness().await;
+    let t = tenant(&h).await;
+    let (s, r) = call(
+        &h.app,
+        "POST",
+        &format!("/admin/tenants/{}/settings", t.id),
+        Some(ADMIN),
+        json!({"legal_name": "Acme <script>alert(3)</script>"}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let provider = provider(&h, &t, "lightning", json!({}), None).await;
+    let (s, p) = call(
+        &h.app,
+        "POST",
+        "/v1/payments",
+        Some(&t.key),
+        json!({
+            "reference": "esc",
+            "currency": "EUR",
+            "customer_email": "<script>alert(2)</script>@example.com",
+            "line_items": [{"name": "Item", "description": "<script>alert(1)</script>", "unit_amount": 5000}]
+        }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{p}");
+    let id = p["id"].as_str().unwrap().to_string();
+    let (_, r) = attempt(&h, &t, &id, json!({"method": "lightning"})).await;
+    let hash = r["attempts"][0]["details"]["payment_hash"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ProviderSink {
+        service: h.service.clone(),
+        provider_id: provider,
+    }
+    .event(
+        ProviderEvent::Paid {
+            lookup: hash.clone(),
+            reference: hash,
+            amount: None,
+            confirmed: true,
+            saved: None,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    refund(&h, &t, &id, json!({"amount": 100})).await;
+    let (s, html) = receipt(&h, &id).await;
+    assert_eq!(s, StatusCode::OK);
+    for n in ["alert(1)", "alert(2)", "alert(3)"] {
+        assert!(
+            html.contains(&format!("&lt;script&gt;{n}&lt;/script&gt;")),
+            "{n} not escaped"
+        );
+    }
+    assert!(!html.contains("<script>alert"));
+    assert_eq!(html.matches("<script").count(), 1);
+}
+
+#[tokio::test]
 async fn partial_refund_shows_amount_net_and_date() {
     let h = harness().await;
     let t = tenant(&h).await;
