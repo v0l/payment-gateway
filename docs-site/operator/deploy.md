@@ -18,6 +18,10 @@ All variables are validated at start and every problem is reported at once with 
 
 `GATEWAY_ALLOW_MOCK` is for tests only. Never set it in production.
 
+## Console sessions
+
+Console sessions expire after 14 days, and after `GATEWAY_SESSION_IDLE_HOURS` hours without use (default 72, `0` turns the idle limit off). An account holds at most 10 sessions: the 11th sign in removes the oldest. Turning two factor on or off, or regenerating recovery codes, signs out every other session, like a password change. Users list and revoke their sessions under Account, Signed in devices.
+
 ## Open sign up
 
 By default accounts are created only from operator invites. Set `GATEWAY_OPEN_SIGNUP=1` to let anyone create an account from the console sign up page. The visitor enters an email address, receives a link that works once and expires in 1 hour, and chooses a password. The link proves the address, so the account is marked verified. The response to a request is the same whether or not the address already has an account, and an existing owner is never mailed a link.

@@ -141,6 +141,9 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; p
 .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .err { color: var(--bad); margin: 8px 0; }
 .ok-msg { color: var(--ok); margin: 8px 0; }
+.device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.device-info b, .device-info span { overflow-wrap: anywhere; }
 .secret { background: var(--warn-bg); border: 1px dashed var(--warn); border-radius: var(--radius); padding: 12px 14px; margin: 10px 0; word-break: break-all; }
 .secret b { display: block; margin-bottom: 4px; color: var(--warn); }
 details summary { cursor: pointer; color: var(--muted); }
