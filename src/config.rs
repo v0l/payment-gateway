@@ -28,6 +28,7 @@ pub struct Config {
     pub payout_policy: crate::payouts::PayoutPolicy,
     pub solvency_tolerance_sats: u64,
     pub chain: Option<crate::providers::xpub::ChainConfig>,
+    pub rate: crate::ratelimit::RateConfig,
 }
 
 #[derive(Clone)]
@@ -299,6 +300,7 @@ impl Config {
             21_000_000u64 * 100_000_000,
         );
         let chain = Self::chain(&mut env);
+        let rate = crate::ratelimit::RateConfig::from_env(&mut env);
         env.finish()?;
         Ok(Self {
             database_url,
@@ -324,6 +326,7 @@ impl Config {
             payout_policy,
             solvency_tolerance_sats,
             chain,
+            rate,
         })
     }
 }
@@ -370,6 +373,20 @@ mod tests {
     }
 
     #[test]
+    fn rate_limits_come_from_env() {
+        let mut pairs = base();
+        pairs.push(("RATE_API_KEY", "3:1"));
+        pairs.push(("RATE_SIGNUP_IP", "7:7/3600"));
+        pairs.push(("RATE_SSE_PER_IP", "2"));
+        let c = Config::from_lookup(&map_lookup(&pairs)).unwrap();
+        assert_eq!(c.rate.api_key.burst, 3);
+        assert_eq!(c.rate.api_key.refill_per_sec, 1.0);
+        assert_eq!(c.rate.signup_ip.burst, 7);
+        assert_eq!(c.rate.streams_per_ip, 2);
+        assert_eq!(c.rate.pay_ip.burst, 120);
+    }
+
+    #[test]
     fn every_problem_is_reported_at_once() {
         let err = Config::from_lookup(&map_lookup(&[
             ("GATEWAY_ENCRYPTION_KEY", "zz"),
@@ -379,6 +396,12 @@ mod tests {
             ("LOG_LEVEL", "loud"),
             ("LEASE_TTL_SECS", "1"),
             ("DB_MAX_CONNECTIONS", "many"),
+            ("RATE_API_KEY", "3"),
+            ("RATE_PAY_IP", "0:1"),
+            ("RATE_LOGIN_IP", "5:zero"),
+            ("RATE_ADMIN_IP", "5:0"),
+            ("RATE_SSE_PER_IP", "0"),
+            ("RATE_SSE_PER_PAYMENT", "lots"),
         ]))
         .err()
         .unwrap()
@@ -392,6 +415,12 @@ mod tests {
             "LOG_LEVEL must be one of",
             "LEASE_TTL_SECS must be between 3 and 600",
             "DB_MAX_CONNECTIONS must be a number",
+            "RATE_API_KEY: must look like burst:refill",
+            "RATE_PAY_IP: burst must be",
+            "RATE_LOGIN_IP: refill is not a number",
+            "RATE_ADMIN_IP: refill must be greater than 0",
+            "RATE_SSE_PER_IP must be between 1 and 100000",
+            "RATE_SSE_PER_PAYMENT must be a number",
         ] {
             assert!(err.contains(needle), "missing {needle:?} in {err}");
         }

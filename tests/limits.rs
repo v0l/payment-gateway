@@ -59,6 +59,9 @@ fn generous() -> RateConfig {
         reset_ip: big,
         reset_email: big,
         token_confirm_ip: big,
+        admin_ip: big,
+        streams_per_ip: 8,
+        streams_per_payment: 32,
     }
 }
 

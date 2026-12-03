@@ -47,6 +47,8 @@ All variables are validated at start and every problem is reported at once (exit
 | `SHUTDOWN_GRACE_SECS` | `25` | time allowed to drain on SIGTERM |
 | `LEASE_TTL_SECS` | `30` | worker lease lifetime |
 | `WORKER_TICK_SECS` | `5` | background loop interval |
+| `RATE_API_KEY`, `RATE_API_IP`, `RATE_PAY_IP`, `RATE_PAY_ATTEMPT_IP`, `RATE_SIGNUP_IP`, `RATE_LOGIN_IP`, `RATE_HOOK_IP`, `RATE_RESET_IP`, `RATE_RESET_EMAIL`, `RATE_TOKEN_CONFIRM_IP`, `RATE_ADMIN_IP` | built in | token bucket per limit as `burst:refill`, refill in tokens per second or as `n/seconds` (for example `RATE_API_KEY=3:1`, `RATE_SIGNUP_IP=5:5/3600`); a bad value stops startup. `RATE_ADMIN_IP` (default `10:10/900`) is charged only by requests to `/admin/*` and `/metrics` that fail authentication |
+| `RATE_SSE_PER_IP`, `RATE_SSE_PER_PAYMENT` | `8`, `32` | most open `/pay/{id}/events` streams per client IP and per payment, 429 with `Retry-After` beyond it; the `gateway_sse_streams` gauge counts open streams |
 | `GATEWAY_INSTANCE_ID` | hostname | name shown in the lease and logs |
 | `GATEWAY_PAYOUT_LND_URL`, `_CERT`, `_MACAROON` | unset | LND that sends withdrawals (all three, `_FILE` accepted); payouts stay queued without it |
 | `GATEWAY_PAYOUT_NETWORK` | `bitcoin` | network destinations must match (`bitcoin`, `testnet`, `signet`, `regtest`) |

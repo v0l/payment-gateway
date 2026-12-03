@@ -4,7 +4,7 @@ A self contained payment gateway. Apps ask it to collect money (Lightning, on-ch
 
 - Documentation, quickstarts and the operator guide: the gateway serves them at `/`, `/guide/` and `/operator/`. The sources are in [docs-site/](docs-site/). The pages are prerendered from the markdown by the Vite app in [web/](web/): run `bun run build` there.
 - API reference: `/docs`, generated from `GET /v1/openapi.json`.
-- Full configuration table, endpoints and operations notes: [docs/reference.md](docs/reference.md).
+- Full configuration table, endpoints and operations notes: [docs/reference.md](docs/reference.md). Rate limits are tunable with `RATE_*` variables (for example `RATE_API_KEY=3:1`), listed there.
 - Design: [DESIGN.md](DESIGN.md). API changes: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Run

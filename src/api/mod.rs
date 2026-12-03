@@ -264,12 +264,42 @@ pub fn client_ip(headers: &axum::http::HeaderMap) -> String {
         .unwrap_or_else(|| "local".into())
 }
 
+fn token_matches(headers: &axum::http::HeaderMap, expected: &str) -> bool {
+    use subtle::ConstantTimeEq;
+    bearer(headers).is_some_and(|t| t.as_bytes().ct_eq(expected.as_bytes()).into())
+}
+
+fn admin_failure_check(
+    s: &AppState,
+    path: &str,
+    headers: &axum::http::HeaderMap,
+    ip: &str,
+) -> Result<(), u64> {
+    let is_admin = path == "/admin" || path.starts_with("/admin/");
+    if !is_admin && path != "/metrics" {
+        return Ok(());
+    }
+    let authenticated = token_matches(headers, &s.admin_token)
+        || (path == "/metrics"
+            && s.ops
+                .metrics_token
+                .as_deref()
+                .is_some_and(|m| token_matches(headers, m)));
+    if authenticated {
+        return Ok(());
+    }
+    s.rate_limits.admin_failure(ip)
+}
+
 async fn rate_limit(
     axum::extract::State(s): axum::extract::State<AppState>,
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
     let ip = client_ip(req.headers());
+    if let Err(secs) = admin_failure_check(&s, req.uri().path(), req.headers(), &ip) {
+        return ApiError::rate_limited(secs).into_response();
+    }
     match s
         .rate_limits
         .for_request(req.method().as_str(), req.uri().path(), &ip)

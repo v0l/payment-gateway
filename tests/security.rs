@@ -1687,9 +1687,20 @@ async fn shared_provider_routes_reject_tenant_keys_and_non_operator_sessions() {
             json!({"allow": true}),
         ),
     ];
+    let mut probe_no = 0;
     for (method, path, body) in admin_probes {
         for token in [None, Some(a.key.as_str()), Some("wrong-token")] {
-            let r = send(&h.app, method, &path, token, &[], body.clone()).await;
+            probe_no += 1;
+            let xff = format!("10.1.0.{probe_no}");
+            let r = send(
+                &h.app,
+                method,
+                &path,
+                token,
+                &[("x-forwarded-for", xff.as_str())],
+                body.clone(),
+            )
+            .await;
             assert!(
                 matches!(r.status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
                 "{method} {path} {token:?} gave {}",

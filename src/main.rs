@@ -223,6 +223,7 @@ async fn serve() -> Result<()> {
         sandbox,
     )
     .with_ops(gateway_ops);
+    state.rate_limits = Arc::new(payment_gateway::ratelimit::RateLimits::new(config.rate));
     state.operator_2fa_grace = config.operator_2fa_grace;
     state.terms_version = config.terms_version.clone();
     let shutdown_state = state.ops.clone();

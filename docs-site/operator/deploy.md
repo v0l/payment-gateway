@@ -29,6 +29,7 @@ Put a TLS terminating proxy in front and forward to `GATEWAY_LISTEN`. Requiremen
 - The proxy must append the client address to `X-Forwarded-For`. The gateway trusts the last hop for rate limiting, so a proxy that passes a client supplied header through unchanged weakens the limits.
 - `GATEWAY_PUBLIC_URL` must be the public https address. It is used for pay pages and for provider webhook URLs.
 - Allow server sent events on `/pay/{id}/events` (no response buffering).
+- Rate limits are tunable with `RATE_*` variables, for example `RATE_API_KEY=200:50` for a busy project or a load test. Each takes `burst:refill` (refill per second, or `n/seconds`) and the gateway refuses to start on a bad value. Wrong tokens on `/admin/*` and `/metrics` are throttled per IP (`RATE_ADMIN_IP`), and each client IP may hold at most `RATE_SSE_PER_IP` (8) open pay page streams, each payment `RATE_SSE_PER_PAYMENT` (32). The full list is in `docs/reference.md`.
 - Route `/health` to liveness probes and `/ready` to readiness probes.
 
 ## One worker, many replicas

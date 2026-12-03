@@ -1,5 +1,7 @@
+use crate::config::Env;
+use crate::metrics::Metrics;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug)]
@@ -73,6 +75,8 @@ pub struct RateLimits {
     pub reset_ip: TokenBuckets,
     pub reset_email: TokenBuckets,
     pub token_confirm_ip: TokenBuckets,
+    pub admin_ip: TokenBuckets,
+    pub streams: Arc<StreamLimits>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -87,6 +91,73 @@ pub struct RateConfig {
     pub reset_ip: Rule,
     pub reset_email: Rule,
     pub token_confirm_ip: Rule,
+    pub admin_ip: Rule,
+    pub streams_per_ip: u32,
+    pub streams_per_payment: u32,
+}
+
+fn parse_rule(value: &str) -> Result<Rule, String> {
+    let (burst, refill) = value
+        .split_once(':')
+        .ok_or("must look like burst:refill, for example 20:0.5")?;
+    let burst: u32 = burst
+        .trim()
+        .parse()
+        .ok()
+        .filter(|b| *b >= 1)
+        .ok_or("burst must be a whole number of at least 1")?;
+    let refill = refill.trim();
+    let per_sec = match refill.split_once('/') {
+        Some((n, secs)) => {
+            let n: f64 = n.trim().parse().map_err(|_| "refill is not a number")?;
+            let secs: f64 = secs.trim().parse().map_err(|_| "refill is not a number")?;
+            n / secs
+        }
+        None => refill.parse().map_err(|_| "refill is not a number")?,
+    };
+    if !per_sec.is_finite() || per_sec <= 0.0 {
+        return Err("refill must be greater than 0".into());
+    }
+    Ok(Rule::new(burst, per_sec))
+}
+
+fn rule_from_env(env: &mut Env, name: &str, default: Rule) -> Rule {
+    match env.optional(name) {
+        None => default,
+        Some(v) => match parse_rule(&v) {
+            Ok(r) => r,
+            Err(e) => {
+                env.fail(format!("{name}: {e}"));
+                default
+            }
+        },
+    }
+}
+
+impl RateConfig {
+    pub fn from_env(env: &mut Env) -> Self {
+        let d = Self::default();
+        Self {
+            api_key: rule_from_env(env, "RATE_API_KEY", d.api_key),
+            api_ip: rule_from_env(env, "RATE_API_IP", d.api_ip),
+            pay_ip: rule_from_env(env, "RATE_PAY_IP", d.pay_ip),
+            pay_attempt_ip: rule_from_env(env, "RATE_PAY_ATTEMPT_IP", d.pay_attempt_ip),
+            signup_ip: rule_from_env(env, "RATE_SIGNUP_IP", d.signup_ip),
+            login_ip: rule_from_env(env, "RATE_LOGIN_IP", d.login_ip),
+            hook_ip: rule_from_env(env, "RATE_HOOK_IP", d.hook_ip),
+            reset_ip: rule_from_env(env, "RATE_RESET_IP", d.reset_ip),
+            reset_email: rule_from_env(env, "RATE_RESET_EMAIL", d.reset_email),
+            token_confirm_ip: rule_from_env(env, "RATE_TOKEN_CONFIRM_IP", d.token_confirm_ip),
+            admin_ip: rule_from_env(env, "RATE_ADMIN_IP", d.admin_ip),
+            streams_per_ip: env.number("RATE_SSE_PER_IP", d.streams_per_ip, 1, 100_000),
+            streams_per_payment: env.number(
+                "RATE_SSE_PER_PAYMENT",
+                d.streams_per_payment,
+                1,
+                100_000,
+            ),
+        }
+    }
 }
 
 impl Default for RateConfig {
@@ -102,6 +173,9 @@ impl Default for RateConfig {
             reset_ip: Rule::new(5, 5.0 / 900.0),
             reset_email: Rule::new(5, 5.0 / 900.0),
             token_confirm_ip: Rule::new(10, 10.0 / 900.0),
+            admin_ip: Rule::new(10, 10.0 / 900.0),
+            streams_per_ip: 8,
+            streams_per_payment: 32,
         }
     }
 }
@@ -119,7 +193,13 @@ impl RateLimits {
             reset_ip: TokenBuckets::new(c.reset_ip),
             reset_email: TokenBuckets::new(c.reset_email),
             token_confirm_ip: TokenBuckets::new(c.token_confirm_ip),
+            admin_ip: TokenBuckets::new(c.admin_ip),
+            streams: Arc::new(StreamLimits::new(c.streams_per_ip, c.streams_per_payment)),
         }
+    }
+
+    pub fn admin_failure(&self, ip: &str) -> Result<(), u64> {
+        self.admin_ip.check(ip)
     }
 
     pub fn for_request(&self, method: &str, path: &str, ip: &str) -> Result<(), u64> {
@@ -146,6 +226,82 @@ impl RateLimits {
     }
 }
 
+const STREAM_RETRY_AFTER: u64 = 5;
+
+#[derive(Default)]
+struct StreamCounts {
+    total: u64,
+    by_ip: HashMap<String, u32>,
+    by_payment: HashMap<String, u32>,
+}
+
+pub struct StreamLimits {
+    per_ip: u32,
+    per_payment: u32,
+    counts: Mutex<StreamCounts>,
+}
+
+pub struct StreamGuard {
+    limits: Arc<StreamLimits>,
+    metrics: Arc<Metrics>,
+    ip: String,
+    payment: String,
+}
+
+impl StreamLimits {
+    pub fn new(per_ip: u32, per_payment: u32) -> Self {
+        Self {
+            per_ip,
+            per_payment,
+            counts: Default::default(),
+        }
+    }
+
+    pub fn acquire(
+        self: &Arc<Self>,
+        ip: &str,
+        payment: &str,
+        metrics: &Arc<Metrics>,
+    ) -> Result<StreamGuard, u64> {
+        let mut counts = self.counts.lock().unwrap();
+        let ip_open = counts.by_ip.get(ip).copied().unwrap_or(0);
+        let payment_open = counts.by_payment.get(payment).copied().unwrap_or(0);
+        if ip_open >= self.per_ip || payment_open >= self.per_payment {
+            return Err(STREAM_RETRY_AFTER);
+        }
+        *counts.by_ip.entry(ip.to_string()).or_default() += 1;
+        *counts.by_payment.entry(payment.to_string()).or_default() += 1;
+        counts.total += 1;
+        metrics.set("gateway_sse_streams", &[], counts.total as f64);
+        Ok(StreamGuard {
+            limits: self.clone(),
+            metrics: metrics.clone(),
+            ip: ip.to_string(),
+            payment: payment.to_string(),
+        })
+    }
+}
+
+fn release(map: &mut HashMap<String, u32>, key: &str) {
+    if let Some(n) = map.get_mut(key) {
+        *n -= 1;
+        if *n == 0 {
+            map.remove(key);
+        }
+    }
+}
+
+impl Drop for StreamGuard {
+    fn drop(&mut self) {
+        let mut counts = self.limits.counts.lock().unwrap();
+        release(&mut counts.by_ip, &self.ip);
+        release(&mut counts.by_payment, &self.payment);
+        counts.total -= 1;
+        self.metrics
+            .set("gateway_sse_streams", &[], counts.total as f64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +318,29 @@ mod tests {
         assert!(b.check_at("b", t).is_ok());
         assert!(b.check_at("a", t + Duration::from_millis(1100)).is_ok());
         assert!(b.check_at("a", t + Duration::from_millis(1100)).is_err());
+    }
+
+    #[test]
+    fn parses_rules() {
+        let r = parse_rule("3:1").unwrap();
+        assert_eq!((r.burst, r.refill_per_sec), (3, 1.0));
+        let r = parse_rule("5:5/3600").unwrap();
+        assert!((r.refill_per_sec - 5.0 / 3600.0).abs() < 1e-12);
+        for bad in ["3", "0:1", "x:1", "3:0", "3:-1", "3:abc", "3:1/0", ":"] {
+            assert!(parse_rule(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn stream_guard_releases_on_drop() {
+        let limits = Arc::new(StreamLimits::new(2, 2));
+        let m = Arc::new(Metrics::default());
+        let a = limits.acquire("ip", "p", &m).unwrap();
+        let _b = limits.acquire("ip", "q", &m).unwrap();
+        assert!(limits.acquire("ip", "r", &m).is_err());
+        assert!(limits.acquire("other", "r", &m).is_ok());
+        drop(a);
+        assert!(limits.acquire("ip", "r", &m).is_ok());
     }
 
     #[test]

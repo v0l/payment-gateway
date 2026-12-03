@@ -331,9 +331,19 @@ async fn create_attempt(
 async fn events(
     State(s): State<AppState>,
     Path(id): Path<String>,
+    headers: HeaderMap,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     let (p, _) = load(&s, &id).await?;
     let wanted = p.pid();
+    let guard = s
+        .rate_limits
+        .streams
+        .acquire(
+            &super::client_ip(&headers),
+            &hex::encode(&p.id),
+            &s.service.metrics,
+        )
+        .map_err(ApiError::rate_limited)?;
     let rx = s.service.changes.subscribe();
     let initial =
         futures::stream::once(async { Ok(Event::default().event("change").data("init")) });
@@ -350,7 +360,11 @@ async fn events(
     let stop = async move {
         let _ = shutdown.wait_for(|down| *down).await;
     };
-    Ok(Sse::new(initial.chain(live).take_until(stop)).keep_alive(KeepAlive::default()))
+    let held = initial.chain(live).take_until(stop).map(move |event| {
+        let _held = &guard;
+        event
+    });
+    Ok(Sse::new(held).keep_alive(KeepAlive::default()))
 }
 
 async fn qr(
