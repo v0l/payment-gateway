@@ -186,6 +186,34 @@ async fn revoking_needs_the_csrf_header() {
 }
 
 #[tokio::test]
+async fn revoking_your_own_session_signs_you_out_cleanly() {
+    let h = harness().await;
+    make_account(&h, "me@example.com").await;
+    let a = login(&h.app, "me@example.com").await;
+    let (_, list) = a.req("GET", "/account/sessions", Value::Null).await;
+    let own = list["sessions"][0]["id"].as_u64().unwrap();
+    let r = a
+        .raw(
+            "DELETE",
+            &format!("/account/sessions/{own}"),
+            Value::Null,
+            false,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(a.req("GET", "/me", Value::Null).await.0, StatusCode::OK);
+    let (s, _) = a
+        .req("DELETE", &format!("/account/sessions/{own}"), Value::Null)
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        a.req("GET", "/me", Value::Null).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(session_count(&h).await, 0);
+}
+
+#[tokio::test]
 async fn listing_never_contains_tokens_or_csrf() {
     let h = harness().await;
     make_account(&h, "me@example.com").await;
