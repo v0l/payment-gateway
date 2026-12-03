@@ -263,6 +263,7 @@ interface Account {
   email: string;
   is_operator: boolean;
   last_login?: string | null;
+  terms_version?: string | null;
   disabled: boolean;
 }
 
@@ -315,12 +316,13 @@ function AdminBody() {
           ) : !accounts.data ? (
             <Skeleton />
           ) : (
-            <Table head={['Email', 'Role', 'Last sign-in', 'Status', '']}>
+            <Table head={['Email', 'Role', 'Last sign-in', 'Terms', 'Status', '']}>
               {accounts.data.map(a => (
                 <tr key={a.id}>
                   <td>{a.email}</td>
                   <td class="muted">{a.is_operator ? 'Operator' : 'Customer'}</td>
                   <td class="muted">{a.last_login ? fmtWhen(a.last_login) : 'Never'}</td>
+                  <td class="muted">{a.terms_version ?? 'None'}</td>
                   <td><Pill status={a.disabled ? 'failed' : 'active'} word={a.disabled ? 'Disabled' : 'Active'} /></td>
                   <td class="num">
                     {a.id === me.id ? null : (

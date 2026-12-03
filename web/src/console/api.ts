@@ -30,6 +30,8 @@ export interface Me {
   mail_enabled?: boolean;
   notify?: boolean;
   totp_enabled?: boolean;
+  terms_required?: boolean;
+  terms_version?: string | null;
   two_factor?: boolean;
   challenge?: string;
 }

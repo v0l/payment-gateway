@@ -200,6 +200,7 @@ pub(super) struct InviteInfo {
     email: String,
     project: Option<String>,
     operator: bool,
+    terms_version: Option<String>,
 }
 
 pub(super) async fn invite_info(
@@ -218,6 +219,7 @@ pub(super) async fn invite_info(
         email: invite.email,
         project,
         operator: invite.operator,
+        terms_version: s.terms_version.clone(),
     }))
 }
 

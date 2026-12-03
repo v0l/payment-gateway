@@ -113,6 +113,16 @@ async fn signup_without_accept_terms_is_refused_when_a_version_is_set() {
     let h = harness().await;
     let app = app_with(&h, Some("2027-01"));
     let token = invite_token(&h, "new@example.com", false).await;
+    let info = send(
+        &app,
+        "GET",
+        &format!("/console/api/invite/{token}"),
+        None,
+        &[],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(info.json["terms_version"], "2027-01");
     for extra in [json!({}), json!({"accept_terms": false})] {
         let r = signup(&app, &token, extra).await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);

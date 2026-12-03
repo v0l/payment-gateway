@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { api, errText, setSession, type Me } from './api';
+import { api, errText, getSession, setSession, type Me } from './api';
 import { go, href } from './nav';
-import { TextField } from './ui';
+import { Check, TextField } from './ui';
 
 function AuthScreen(props: { children: ComponentChildren }) {
   useEffect(() => {
@@ -122,6 +122,29 @@ function SecondStep(props: { challenge: string; recovery: boolean; setRecovery: 
   );
 }
 
+export function TermsPage() {
+  const version = getSession().me?.terms_version ?? '';
+  return (
+    <AuthForm
+      title="Updated terms"
+      sub={`Please review and accept the terms and privacy policy (version ${version}) to continue.`}
+      label="Accept and continue"
+      footer={
+        <p class="muted">
+          <a href="/legal/terms" target="_blank" rel="noopener">Terms</a> · <a href="/legal/privacy" target="_blank" rel="noopener">Privacy policy</a>
+        </p>
+      }
+      onSubmit={async () => {
+        await api('POST', '/terms/accept', {});
+        const m = await api<Me>('GET', '/me');
+        setSession(m);
+      }}
+    >
+      <p>You cannot use the console until you accept.</p>
+    </AuthForm>
+  );
+}
+
 export function ResetRequestPage() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
@@ -199,10 +222,11 @@ export function ConfirmEmailPage(props: { token: string }) {
 }
 
 export function InvitePage(props: { token: string }) {
-  const [info, setInfo] = useState<{ email: string; project?: string } | null | false>(null);
+  const [info, setInfo] = useState<{ email: string; project?: string; terms_version?: string | null } | null | false>(null);
   const [pw, setPw] = useState('');
+  const [agreed, setAgreed] = useState(false);
   useEffect(() => {
-    api<{ email: string; project?: string }>('GET', `/invite/${encodeURIComponent(props.token)}`).then(setInfo, () => setInfo(false));
+    api<{ email: string; project?: string; terms_version?: string | null }>('GET', `/invite/${encodeURIComponent(props.token)}`).then(setInfo, () => setInfo(false));
   }, []);
   if (info === null) return <AuthScreen>{null}</AuthScreen>;
   if (info === false) {
@@ -219,12 +243,19 @@ export function InvitePage(props: { token: string }) {
       sub={`Create a password for ${info.email}${info.project ? ` to join ${info.project}` : ''}.`}
       label="Create account"
       onSubmit={async () => {
-        const m = await api<Me>('POST', '/signup', { token: props.token, password: pw });
+        const m = await api<Me>('POST', '/signup', { token: props.token, password: pw, accept_terms: info.terms_version ? agreed : undefined });
         setSession(m);
         location.replace('/console');
       }}
     >
       <TextField label="Password (10+ characters)" type="password" autocomplete="new-password" required minLength={10} value={pw} onInput={setPw} />
+      {info.terms_version ? (
+        <Check checked={agreed} onChange={setAgreed}>
+          <span>
+            I accept the <a href="/legal/terms" target="_blank" rel="noopener">terms</a> and the <a href="/legal/privacy" target="_blank" rel="noopener">privacy policy</a>
+          </span>
+        </Check>
+      ) : null}
     </AuthForm>
   );
 }

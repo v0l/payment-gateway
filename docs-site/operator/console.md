@@ -18,6 +18,14 @@ Paste a payment id (or its first characters), a reference, an invoice hash or a 
 
 `GET /console/api/operator/health` and the cards at the top of the Projects page show the number of projects, disabled projects, pending payments, webhooks waiting, abandoned webhooks in the last 24 hours and uptime. It is a quick check before looking at metrics, see [Monitoring and alerts](/operator/monitoring).
 
+## Terms acceptance
+
+Set `GATEWAY_TERMS_VERSION` to a short label such as `2027-01` to record who agreed to the terms and privacy policy pages. Unset, nothing changes. When set, the invite page asks for a checkbox and `POST /console/api/signup` needs `accept_terms: true`. Each acceptance is stored in `terms_acceptance` with the version, time, IP address and user agent, and is audit logged as `terms.accepted`. Rows are only ever added.
+
+Change the label whenever the pages change. At the next sign in, accounts whose latest accepted version differs get `terms_required: true` in the session response and the console shows a blocking page linking to `/legal/terms` and `/legal/privacy`. Until they accept, every other console endpoint answers 403 with code `terms_required`. `POST /console/api/terms/accept` records the current version for the signed in account. The Accounts page shows each account's latest accepted version.
+
+The label is only a marker. The text of the pages is yours to write and review.
+
 ## Project deletion
 
 Owners can disable a project, or request deletion in the Settings danger zone. The request returns a token once. After 24 hours the owner confirms with the token, which disables the project, revokes its keys and removes its members. Deletion is refused while payments are pending or a ledger balance is not zero. Both steps are audit logged.

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { LocationProvider, useLocation } from 'preact-iso';
 import { exec } from 'preact-iso/router';
 import { api, getSession, setSession, useSession, type Me } from './api';
-import { ConfirmEmailPage, InvitePage, LoginPage, ResetConfirmPage, ResetRequestPage } from './auth';
+import { ConfirmEmailPage, InvitePage, LoginPage, TermsPage, ResetConfirmPage, ResetRequestPage } from './auth';
 import { go } from './nav';
 import { NewProject, OperatorTenants, SupportView, Admin, SharedAdmin, PlatformPlans, TreasuryPage, PayoutQueue } from './operator';
 import { Home } from './home';
@@ -108,6 +108,7 @@ function Root() {
   const s = useSession();
   if (!s.ready) return <p class="muted pad">Loading</p>;
   if (!s.me) return <Routes routes={ANONYMOUS} fallback={() => <LoginPage />} operator={false} />;
+  if (s.me.terms_required) return <TermsPage />;
   return <Routes routes={SIGNED_IN} fallback={() => <Redirect to="/" />} operator={s.me.is_operator} />;
 }
 

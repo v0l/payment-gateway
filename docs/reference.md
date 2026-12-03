@@ -37,6 +37,7 @@ All variables are validated at start and every problem is reported at once (exit
 | `GATEWAY_XPUB_POLL_SECS` | `20` | chain poll interval |
 | `GATEWAY_XPUB_GRACE_HOURS` | `48` | keep watching an unpaid address this long after its attempt expired |
 | `GATEWAY_OPERATOR_2FA_GRACE` | off | let operator accounts without 2FA sign in during rollout |
+| `GATEWAY_TERMS_VERSION` | unset | label of the current terms and privacy pages; when set, signup needs `accept_terms` and accounts must accept a changed label |
 | `LOG_LEVEL` | `info` | error, warn, info, debug, trace (falls back to `RUST_LOG`) |
 | `LOG_FORMAT` | `json` | `json` or `text` |
 | `GATEWAY_BODY_LIMIT_BYTES` | `1048576` | request body limit on every route |
