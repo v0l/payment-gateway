@@ -2,19 +2,15 @@ use super::admin::AdminAuth;
 use super::{ApiError, ApiResult, AppState};
 use crate::audit::{Action, Actor, Event, Origin};
 use crate::ops::runs::{self, NewRun};
+use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use axum::{Json, Router, routing::post};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/ops-runs", post(record))
-}
-
 #[derive(Deserialize)]
-struct Body {
+pub(super) struct Body {
     kind: String,
     status: String,
     #[serde(default)]
@@ -25,14 +21,16 @@ struct Body {
     started: Option<DateTime<Utc>>,
 }
 
-async fn record(
+pub(super) async fn record(
     _: AdminAuth,
     State(s): State<AppState>,
     headers: HeaderMap,
     Json(body): Json<Body>,
 ) -> ApiResult<Value> {
     if !runs::KINDS.contains(&body.kind.as_str()) {
-        return Err(ApiError::bad_request("kind must be backup or restore_drill").with_field("kind"));
+        return Err(
+            ApiError::bad_request("kind must be backup or restore_drill").with_field("kind"),
+        );
     }
     if !runs::STATUSES.contains(&body.status.as_str()) {
         return Err(ApiError::bad_request("status must be ok or failed").with_field("status"));

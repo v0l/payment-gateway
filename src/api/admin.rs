@@ -59,7 +59,7 @@ pub fn router() -> Router<AppState> {
         .route("/tenants/{id}/allow-negative", post(shared_allow_negative))
         .route("/deliveries", get(list_deliveries))
         .route("/deliveries/{id}/replay", post(replay_delivery))
-        .merge(super::ops_runs::router())
+        .route("/ops-runs", post(super::ops_runs::record))
 }
 
 #[derive(Serialize)]

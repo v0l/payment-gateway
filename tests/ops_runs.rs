@@ -74,7 +74,11 @@ async fn ok_backup_moves_the_timestamp_and_a_failed_one_only_counts() {
     assert_eq!(first["gateway_ops_run_failures{kind=\"backup\"}"], 0.0);
 
     clock.advance_secs(3600);
-    let (s, _) = post_run(&h, json!({"kind": "backup", "status": "failed", "detail": "dump failed"})).await;
+    let (s, _) = post_run(
+        &h,
+        json!({"kind": "backup", "status": "failed", "detail": "dump failed"}),
+    )
+    .await;
     assert_eq!(s, StatusCode::OK);
     let second = metrics(&h).await;
     assert_eq!(second["gateway_last_backup_timestamp_seconds"], stamp);
@@ -137,11 +141,12 @@ async fn detail_never_stores_the_admin_token_or_control_characters() {
 async fn posting_a_run_is_audited_as_system() {
     let h = harness().await;
     post_run(&h, json!({"kind": "restore_drill", "status": "ok"})).await;
-    let (actor, action): (String, String) =
-        sqlx::query_as("select actor_kind, action from audit_event where action = 'ops_run.recorded'")
-            .fetch_one(&h.pool)
-            .await
-            .unwrap();
+    let (actor, action): (String, String) = sqlx::query_as(
+        "select actor_kind, action from audit_event where action = 'ops_run.recorded'",
+    )
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
     assert_eq!(actor, "system");
     assert_eq!(action, "ops_run.recorded");
 }

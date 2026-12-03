@@ -32,6 +32,10 @@ scripts/restore.sh /backups/gateway-<stamp>.sql.gz gateway_drill
 
 For restic use `restic:latest` and set `DB_SOURCE_NAME=gateway`. With `GATEWAY_BIN` set, the script runs `payment-gateway check-integrity` on the result. With `RESTORE_REQUIRE_INTEGRITY=1` (set in the prod drill Job) it refuses to run without `GATEWAY_BIN` and an encryption key, prints table and migration counts, and exits non-zero on any finding or unreadable sealed value. It checks that paid payments have a paid attempt, refunds do not exceed the paid amount, nothing is orphaned, and every sealed value opens with the configured keys. Drop the scratch database afterwards. The automated version of this drill is `restore_drill_*` in `tests/ops.rs`.
 
+## Freshness reporting
+
+Set `GATEWAY_URL` and `GATEWAY_ADMIN_TOKEN` on the backup CronJob and the drill Job. `backup.sh` and `restore.sh` then post an `ok` or `failed` run to `POST /admin/ops-runs` on exit (kind `backup` or `restore_drill`, with the dump size for backups). The gateway exports `gateway_last_backup_timestamp_seconds`, `gateway_last_backup_size_bytes`, `gateway_last_restore_drill_timestamp_seconds` and `gateway_ops_run_failures{kind}`. If the last good backup is older than `BACKUP_MAX_AGE_HOURS` (default 36) the operator console shows a banner and operators get one mail a day. When that fires, check the CronJob (`kubectl get jobs`, its logs) before anything else, then take a manual backup with `scripts/backup.sh`. After a drill, confirm the restore drill timestamp moved.
+
 ## Disaster recovery
 
 1. Stop the gateway. Do not run two replicas against one database.

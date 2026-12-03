@@ -126,3 +126,179 @@ fn mariadb_dump_is_not_given_the_mysql_only_flag() {
     );
     assert!(run.stored);
 }
+
+struct FakeGateway {
+    url: String,
+    requests: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+fn fake_gateway() -> FakeGateway {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let requests: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let seen = requests.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buf = vec![0u8; 8192];
+            let mut got = 0;
+            loop {
+                let n = stream.read(&mut buf[got..]).unwrap_or(0);
+                got += n;
+                let text = String::from_utf8_lossy(&buf[..got]).to_string();
+                let complete = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    let len = head
+                        .lines()
+                        .find_map(|l| {
+                            l.to_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    body.len() >= len
+                });
+                if n == 0 || complete {
+                    break;
+                }
+            }
+            seen.lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&buf[..got]).to_string());
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        }
+    });
+    FakeGateway { url, requests }
+}
+
+fn run_dir_backup(tag: &str, dump_body: &str, env: &[(&str, &str)]) -> std::process::Output {
+    let dir = std::env::temp_dir().join(format!("pgw-backup-report-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    script(&dir, "mariadb-dump", dump_body);
+    let mut cmd = Command::new(format!("{}/scripts/backup.sh", env!("CARGO_MANIFEST_DIR")));
+    cmd.env_remove("GATEWAY_URL")
+        .env_remove("GATEWAY_ADMIN_TOKEN")
+        .env_remove("RESTIC_REPOSITORY")
+        .env("DUMP_BIN", dir.join("mariadb-dump"))
+        .env("DB_NAME", "gateway")
+        .env("BACKUP_DIR", dir.join("out"));
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().unwrap();
+    let _ = fs::remove_dir_all(&dir);
+    out
+}
+
+fn requests_with(fake: &FakeGateway) -> Vec<String> {
+    for _ in 0..50 {
+        if !fake.requests.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    fake.requests.lock().unwrap().clone()
+}
+
+fn body_of(request: &str) -> serde_json::Value {
+    serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[test]
+fn backup_posts_an_ok_run_with_size_to_the_gateway() {
+    let fake = fake_gateway();
+    let out = run_dir_backup(
+        "ok",
+        GOOD_DUMP,
+        &[
+            ("GATEWAY_URL", &fake.url),
+            ("GATEWAY_ADMIN_TOKEN", "tok-marker-1"),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let reqs = requests_with(&fake);
+    assert_eq!(reqs.len(), 1);
+    assert!(reqs[0].starts_with("POST /admin/ops-runs "));
+    assert!(
+        reqs[0]
+            .to_lowercase()
+            .contains("authorization: bearer tok-marker-1")
+    );
+    let v = body_of(&reqs[0]);
+    assert_eq!(v["kind"], "backup");
+    assert_eq!(v["status"], "ok");
+    assert!(v["size_bytes"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn backup_posts_a_failed_run_without_the_token_in_the_detail() {
+    let fake = fake_gateway();
+    let out = run_dir_backup(
+        "failed",
+        "echo 'create table t (a int);'; exit 2",
+        &[
+            ("GATEWAY_URL", &fake.url),
+            ("GATEWAY_ADMIN_TOKEN", "tok-marker-2"),
+        ],
+    );
+    assert!(!out.status.success());
+    let reqs = requests_with(&fake);
+    assert_eq!(reqs.len(), 1);
+    let v = body_of(&reqs[0]);
+    assert_eq!(v["status"], "failed");
+    assert!(v.get("size_bytes").is_none());
+    assert!(
+        !reqs[0]
+            .split_once("\r\n\r\n")
+            .unwrap()
+            .1
+            .contains("tok-marker-2")
+    );
+}
+
+#[test]
+fn backup_reports_nothing_and_still_succeeds_when_the_env_is_unset() {
+    let fake = fake_gateway();
+    let out = run_dir_backup("unset", GOOD_DUMP, &[]);
+    assert!(out.status.success());
+    let partial = run_dir_backup("partial", GOOD_DUMP, &[("GATEWAY_URL", &fake.url)]);
+    assert!(partial.status.success());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(fake.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_unreachable_gateway_does_not_fail_the_backup() {
+    let out = run_dir_backup(
+        "down",
+        GOOD_DUMP,
+        &[
+            ("GATEWAY_URL", "http://127.0.0.1:1"),
+            ("GATEWAY_ADMIN_TOKEN", "x"),
+        ],
+    );
+    assert!(out.status.success());
+}
+
+#[test]
+fn report_run_posts_a_restore_drill_result() {
+    let fake = fake_gateway();
+    let out = Command::new(format!(
+        "{}/scripts/report-run.sh",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .args(["restore_drill", "ok", "", "restore drill passed"])
+    .env("GATEWAY_URL", &fake.url)
+    .env("GATEWAY_ADMIN_TOKEN", "t")
+    .output()
+    .unwrap();
+    assert!(out.status.success());
+    let reqs = requests_with(&fake);
+    assert_eq!(body_of(&reqs[0])["kind"], "restore_drill");
+}

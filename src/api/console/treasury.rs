@@ -35,7 +35,8 @@ pub(super) async fn admin_treasury(
     let latest = treasury::latest_run(s.pool()).await?;
     let details = treasury::latest_details(s.pool()).await?;
     let now = s.service.clock.now();
-    let mut stuck = treasury::find_stuck(s.pool(), now, crate::service::UNCONFIRMED_GRACE_SECS).await?;
+    let mut stuck =
+        treasury::find_stuck(s.pool(), now, crate::service::UNCONFIRMED_GRACE_SECS).await?;
     if let Some(stale) = stale_backup(&s).await? {
         stuck.push(treasury::StuckItem {
             kind: treasury::StuckKind::BackupStale,

@@ -10,6 +10,10 @@ DB_NAME=gateway DB_HOST=db DB_USER=backup DB_PASSWORD=... BACKUP_DIR=/backups BA
 
 Run a restore drill monthly and after every key rotation, into a scratch database, with `scripts/restore.sh`. With `GATEWAY_BIN` set it runs `payment-gateway check-integrity` on the result. The full procedure, including disaster recovery, is in `docs/runbooks/restore.md` in the repository.
 
+## Backup freshness
+
+Give the backup job `GATEWAY_URL` (the gateway base URL) and `GATEWAY_ADMIN_TOKEN`. On exit `scripts/backup.sh` and `scripts/restore.sh` post their outcome to `POST /admin/ops-runs`, through `scripts/report-run.sh`. Without both variables nothing is sent, and a failed report never fails the backup. The gateway turns the runs into metrics and, when the last good backup is older than `BACKUP_MAX_AGE_HOURS` (default 36), a console banner and one mail a day to operators. See [Monitoring and alerts](/operator/monitoring).
+
 ## Key rotation
 
 Set the keys newest first:

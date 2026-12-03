@@ -19,6 +19,20 @@ case "$target" in
     *[!A-Za-z0-9_]*|"") echo "target database name must be letters, digits and underscores" >&2; exit 2 ;;
 esac
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+report_drill() {
+    code=$?
+    trap - EXIT
+    if [ "$code" -eq 0 ]; then
+        "$script_dir/report-run.sh" restore_drill ok "" "restore drill passed" "$started_at" || true
+    else
+        "$script_dir/report-run.sh" restore_drill failed "" "restore.sh exited with status $code" "$started_at" || true
+    fi
+    exit "$code"
+}
+trap report_drill EXIT
+
 existing="$(sql -N -e "select count(*) from information_schema.schemata where schema_name = '$target'")"
 if [ "$existing" != "0" ] && [ "${RESTORE_OVERWRITE:-}" != "1" ]; then
     echo "database $target already exists, set RESTORE_OVERWRITE=1 to replace it" >&2

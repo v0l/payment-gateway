@@ -3,6 +3,8 @@
 <p><code>scripts/backup.sh</code> dumps the database with <code>mariadb-dump --single-transaction</code> to a restic repository or a gzip file. A CronJob proposal is in <code>deploy/backup-cronjob.yaml</code>. The dump holds sealed values as ciphertext, so it is useless without the encryption key. Never store the key with the backup.</p>
 <pre><code class="language-sh">DB_NAME=gateway DB_HOST=db DB_USER=backup DB_PASSWORD=... BACKUP_DIR=/backups BACKUP_KEEP=28 scripts/backup.sh</code></pre>
 <p>Run a restore drill monthly and after every key rotation, into a scratch database, with <code>scripts/restore.sh</code>. With <code>GATEWAY_BIN</code> set it runs <code>payment-gateway check-integrity</code> on the result. The full procedure, including disaster recovery, is in <code>docs/runbooks/restore.md</code> in the repository.</p>
+<h2 id="backup-freshness">Backup freshness</h2>
+<p>Give the backup job <code>GATEWAY_URL</code> (the gateway base URL) and <code>GATEWAY_ADMIN_TOKEN</code>. On exit <code>scripts/backup.sh</code> and <code>scripts/restore.sh</code> post their outcome to <code>POST /admin/ops-runs</code>, through <code>scripts/report-run.sh</code>. Without both variables nothing is sent, and a failed report never fails the backup. The gateway turns the runs into metrics and, when the last good backup is older than <code>BACKUP_MAX_AGE_HOURS</code> (default 36), a console banner and one mail a day to operators. See <a href="/operator/monitoring">Monitoring and alerts</a>.</p>
 <h2 id="key-rotation">Key rotation</h2>
 <p>Set the keys newest first:</p>
 <pre><code class="language-sh">GATEWAY_ENCRYPTION_KEYS=k2:&lt;64 hex&gt;,k1:&lt;64 hex&gt;</code></pre>
