@@ -285,6 +285,55 @@ async fn one_account_cannot_accept_for_another() {
 }
 
 #[tokio::test]
+async fn an_existing_account_gets_terms_required_when_a_version_is_first_set() {
+    let h = harness().await;
+    let off = app_with(&h, None);
+    let token = invite_token(&h, "old@example.com", false).await;
+    let r = signup(&off, &token, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let on = app_with(&h, Some("v1"));
+    let r = login(&on, "old@example.com").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["terms_required"], true);
+    let c = Cookie::of(&r);
+    let blocked = c.req(&on, "GET", "/projects", Value::Null).await;
+    assert_eq!(blocked.status, StatusCode::FORBIDDEN);
+    let ok = c.req(&on, "POST", "/terms/accept", json!({})).await;
+    assert_eq!(ok.status, StatusCode::OK);
+    let again = login(&on, "old@example.com").await;
+    assert_eq!(again.json["terms_required"], false);
+}
+
+#[tokio::test]
+async fn an_account_that_accepted_the_same_version_is_not_asked_again() {
+    let h = harness().await;
+    let app = app_with(&h, Some("v1"));
+    let (_, session) = signed_up(&h, &app, "a@example.com").await;
+    let restarted = app_with(&h, Some("v1"));
+    let r = login(&restarted, "a@example.com").await;
+    assert_eq!(r.json["terms_required"], false);
+    let c = Cookie::of(&r);
+    assert_eq!(
+        c.req(&restarted, "GET", "/projects", Value::Null)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        session
+            .req(&restarted, "GET", "/projects", Value::Null)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let rows: i64 = sqlx::query_scalar("select count(*) from terms_acceptance")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+}
+
+#[tokio::test]
 async fn the_operator_accounts_page_shows_the_accepted_version() {
     let h = harness().await;
     let app = app_with(&h, Some("v1"));
