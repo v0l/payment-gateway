@@ -31,6 +31,7 @@ pub mod rates;
 pub mod sandbox;
 pub mod service;
 pub mod shared;
+pub mod signup_requests;
 pub mod ssrf;
 pub mod terms;
 pub mod totp;

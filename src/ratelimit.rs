@@ -70,6 +70,8 @@ pub struct RateLimits {
     pub pay_ip: TokenBuckets,
     pub pay_attempt_ip: TokenBuckets,
     pub signup_ip: TokenBuckets,
+    pub signup_request_ip: TokenBuckets,
+    pub signup_request_email: TokenBuckets,
     pub login_ip: TokenBuckets,
     pub hook_ip: TokenBuckets,
     pub reset_ip: TokenBuckets,
@@ -188,6 +190,8 @@ impl RateLimits {
             pay_ip: TokenBuckets::new(c.pay_ip),
             pay_attempt_ip: TokenBuckets::new(c.pay_attempt_ip),
             signup_ip: TokenBuckets::new(c.signup_ip),
+            signup_request_ip: TokenBuckets::new(c.signup_ip),
+            signup_request_email: TokenBuckets::new(c.reset_email),
             login_ip: TokenBuckets::new(c.login_ip),
             hook_ip: TokenBuckets::new(c.hook_ip),
             reset_ip: TokenBuckets::new(c.reset_ip),
@@ -215,6 +219,7 @@ impl RateLimits {
         }
         match path {
             "/console/api/signup" => self.signup_ip.check(ip),
+            "/console/api/signup/request" => self.signup_request_ip.check(ip),
             "/console/api/login" | "/console/api/login/2fa" => self.login_ip.check(ip),
             "/console/api/reset" => self.reset_ip.check(ip),
             "/console/api/reset/confirm" | "/console/api/email/confirm" => {

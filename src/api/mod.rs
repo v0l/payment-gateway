@@ -34,6 +34,7 @@ pub struct AppState {
     pub rate_limits: Arc<crate::ratelimit::RateLimits>,
     pub operator_2fa_grace: bool,
     pub terms_version: Option<String>,
+    pub open_signup: bool,
     pub ops: Arc<ops::Ops>,
 }
 
@@ -57,6 +58,7 @@ impl AppState {
             rate_limits: Arc::new(crate::ratelimit::RateLimits::new(Default::default())),
             operator_2fa_grace: true,
             terms_version: None,
+            open_signup: false,
             ops: Default::default(),
         }
     }

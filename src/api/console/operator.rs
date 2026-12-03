@@ -8,6 +8,8 @@ pub(super) struct AccountView {
     disabled: bool,
     created: DateTime<Utc>,
     last_login: Option<DateTime<Utc>>,
+    email_verified: bool,
+    source: String,
     terms_version: Option<String>,
 }
 
@@ -29,6 +31,8 @@ pub(super) async fn admin_accounts(
                 disabled: a.disabled,
                 created: a.created,
                 last_login: a.last_login,
+                email_verified: a.email_verified_at.is_some(),
+                source: a.source,
             })
             .collect(),
     ))

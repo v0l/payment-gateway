@@ -14,6 +14,7 @@ pub struct Config {
     pub allow_mock: bool,
     pub operator_2fa_grace: bool,
     pub terms_version: Option<String>,
+    pub open_signup: bool,
     pub log_level: String,
     pub log_json: bool,
     pub body_limit: usize,
@@ -258,6 +259,13 @@ impl Config {
         {
             env.fail("GATEWAY_TERMS_VERSION must be at most 64 characters".into());
         }
+        let open_signup = env.flag("GATEWAY_OPEN_SIGNUP");
+        if open_signup && env.optional("SMTP_URL").is_none() {
+            env.fail(
+                "GATEWAY_OPEN_SIGNUP needs SMTP_URL and MAIL_FROM so signup links can be mailed"
+                    .into(),
+            );
+        }
         let log_level = env
             .optional("LOG_LEVEL")
             .or_else(|| env.optional("RUST_LOG"))
@@ -312,6 +320,7 @@ impl Config {
             allow_mock,
             operator_2fa_grace,
             terms_version,
+            open_signup,
             log_level,
             log_json,
             body_limit,
@@ -424,6 +433,25 @@ mod tests {
         ] {
             assert!(err.contains(needle), "missing {needle:?} in {err}");
         }
+    }
+
+    #[test]
+    fn open_signup_needs_mail_configured() {
+        let mut pairs = base();
+        pairs.push(("GATEWAY_OPEN_SIGNUP", "1"));
+        let err = Config::from_lookup(&map_lookup(&pairs))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("GATEWAY_OPEN_SIGNUP needs SMTP_URL"), "{err}");
+        pairs.push(("SMTP_URL", "smtp://localhost:25"));
+        let c = Config::from_lookup(&map_lookup(&pairs)).unwrap();
+        assert!(c.open_signup);
+        assert!(
+            !Config::from_lookup(&map_lookup(&base()))
+                .unwrap()
+                .open_signup
+        );
     }
 
     #[test]

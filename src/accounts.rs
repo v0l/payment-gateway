@@ -11,6 +11,8 @@ use sqlx::{Executor, FromRow, MySql, MySqlPool};
 pub const SESSION_HOURS: i64 = 24 * 14;
 pub const INVITE_DAYS: i64 = 7;
 pub const MIN_PASSWORD: usize = 10;
+pub const SOURCE_INVITE: &str = "invite";
+pub const SOURCE_SELF_SERVE: &str = "self_serve";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -135,6 +137,8 @@ pub struct AccountRow {
     pub last_login: Option<DateTime<Utc>>,
     pub notify: bool,
     pub totp_enabled: bool,
+    pub email_verified_at: Option<DateTime<Utc>>,
+    pub source: String,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -171,8 +175,7 @@ pub struct ProjectRef {
     pub role: String,
 }
 
-const ACCOUNT_COLS: &str =
-    "id, email, password_hash, is_operator, disabled, created, last_login, notify, totp_enabled";
+const ACCOUNT_COLS: &str = "id, email, password_hash, is_operator, disabled, created, last_login, notify, totp_enabled, email_verified_at, source";
 
 pub async fn insert_account<'e, E: Executor<'e, Database = MySql>>(
     ex: E,
@@ -181,12 +184,32 @@ pub async fn insert_account<'e, E: Executor<'e, Database = MySql>>(
     operator: bool,
 ) -> Result<u64> {
     let r = sqlx::query(
-        "insert into account (email, password_hash, is_operator, created) values (?, ?, ?, ?)",
+        "insert into account (email, password_hash, is_operator, created, email_verified_at) values (?, ?, ?, ?, ?)",
     )
     .bind(email)
     .bind(password_hash)
     .bind(operator)
     .bind(Utc::now())
+    .bind(Utc::now())
+    .execute(ex)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+pub async fn insert_self_serve_account<'e, E: Executor<'e, Database = MySql>>(
+    ex: E,
+    email: &str,
+    password_hash: &str,
+) -> Result<u64> {
+    let now = Utc::now();
+    let r = sqlx::query(
+        "insert into account (email, password_hash, is_operator, created, email_verified_at, source) values (?, ?, 0, ?, ?, ?)",
+    )
+    .bind(email)
+    .bind(password_hash)
+    .bind(now)
+    .bind(now)
+    .bind(SOURCE_SELF_SERVE)
     .execute(ex)
     .await?;
     Ok(r.last_insert_id())

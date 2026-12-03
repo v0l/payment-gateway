@@ -229,6 +229,8 @@ pub(super) struct Signup {
     password: String,
     #[serde(default)]
     accept_terms: bool,
+    #[serde(default)]
+    email: Option<String>,
 }
 
 pub(super) async fn signup(
@@ -257,6 +259,12 @@ pub(super) async fn signup(
         .await?
         .filter(|i| i.used_at.is_none() && i.expires > Utc::now())
     else {
+        if s.open_signup
+            && let Some(request) = crate::signup_requests::find_valid(&mut *tx, &i.token).await?
+        {
+            return open_signup::complete(&s, &headers, tx, request, i.email.as_deref(), &hash)
+                .await;
+        }
         s.login_limiter.failure(&ip);
         return Err(ApiError::not_found());
     };

@@ -68,6 +68,7 @@ const AUDITED: &[(&str, &str)] = &[
     ("POST /console/api/login", "LoginOk"),
     ("POST /console/api/logout", "Logout"),
     ("POST /console/api/signup", "InviteUsed"),
+    ("POST /console/api/signup/request", "SignupRequested"),
     ("POST /console/api/terms/accept", "TermsAccepted"),
     ("POST /console/api/reset", "PasswordResetRequested"),
     ("POST /console/api/reset/confirm", "PasswordReset"),

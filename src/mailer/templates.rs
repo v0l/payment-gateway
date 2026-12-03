@@ -36,6 +36,21 @@ pub fn invite(to: &str, link: &str, project: Option<&str>, days: i64) -> Message
     .render()
 }
 
+pub fn signup_link(to: &str, link: &str) -> Message {
+    Mail {
+        to,
+        subject: "Confirm your email to create an account".into(),
+        preheader: "Open the link to choose a password. It works once and expires in 1 hour.",
+        heading: "Create your account",
+        paragraphs: vec![
+            "Someone asked to create an account with this email address. Open the link below to confirm the address and choose a password. It works once and expires in 1 hour.".into(),
+        ],
+        action: Some(("Create my account", link)),
+        footnote: Some("If this was not you, ignore this email and no account is created."),
+    }
+    .render()
+}
+
 pub fn email_change(to: &str, link: &str) -> Message {
     Mail {
         to,

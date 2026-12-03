@@ -30,6 +30,7 @@ mod export;
 mod feed;
 mod home;
 mod keys;
+mod open_signup;
 mod operator;
 mod operator_tools;
 mod payment_filters;
@@ -62,6 +63,7 @@ use export::*;
 use feed::*;
 use home::*;
 use keys::*;
+use open_signup::{request_signup, signup_info, signup_status};
 use operator::*;
 use operator_tools::*;
 use payment_filters::*;
@@ -88,6 +90,9 @@ pub fn router() -> Router<AppState> {
         .route("/login", post(login))
         .route("/logout", post(logout))
         .route("/signup", post(signup))
+        .route("/signup/status", get(signup_status))
+        .route("/signup/request", post(request_signup))
+        .route("/signup/info/{token}", get(signup_info))
         .route("/reset", post(request_reset))
         .route("/reset/confirm", post(confirm_reset))
         .route("/email", post(request_email_change))

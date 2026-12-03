@@ -226,6 +226,7 @@ async fn serve() -> Result<()> {
     state.rate_limits = Arc::new(payment_gateway::ratelimit::RateLimits::new(config.rate));
     state.operator_2fa_grace = config.operator_2fa_grace;
     state.terms_version = config.terms_version.clone();
+    state.open_signup = config.open_signup;
     let shutdown_state = state.ops.clone();
 
     let leader = tokio::spawn(worker::lead(
