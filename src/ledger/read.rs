@@ -113,6 +113,43 @@ pub async fn history(
     .await
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct EntryFilter {
+    pub before: Option<u64>,
+    pub created_from: Option<DateTime<Utc>>,
+    pub created_to: Option<DateTime<Utc>>,
+    pub kind: Option<String>,
+    pub reference_kind: Option<String>,
+    pub reference_id: Option<String>,
+}
+
+pub async fn history_filtered(
+    pool: &MySqlPool,
+    tenant_id: u64,
+    f: &EntryFilter,
+    limit: u32,
+) -> Result<Vec<EntryView>, sqlx::Error> {
+    sqlx::query_as(
+        "select e.id, e.transaction_id, a.kind as account_kind, e.amount, e.currency, t.kind as transaction_kind, t.reference_kind, t.reference_id, e.created from ledger_entry e join ledger_account a on a.id = e.account_id join ledger_transaction t on t.id = e.transaction_id where a.tenant_id = ? and (? is null or e.id < ?) and (? is null or e.created >= ?) and (? is null or e.created < ?) and (? is null or t.kind = ?) and (? is null or t.reference_kind = ?) and (? is null or t.reference_id = ?) order by e.id desc limit ?",
+    )
+    .bind(tenant_id)
+    .bind(f.before)
+    .bind(f.before)
+    .bind(f.created_from)
+    .bind(f.created_from)
+    .bind(f.created_to)
+    .bind(f.created_to)
+    .bind(&f.kind)
+    .bind(&f.kind)
+    .bind(&f.reference_kind)
+    .bind(&f.reference_kind)
+    .bind(&f.reference_id)
+    .bind(&f.reference_id)
+    .bind(limit.clamp(1, 201))
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn reconcile(pool: &MySqlPool) -> Result<Vec<Mismatch>, sqlx::Error> {
     reconcile_filtered(pool, None).await
 }

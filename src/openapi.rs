@@ -136,7 +136,32 @@ const OPS: &[Op] = &[
     },
     Op {
         method: "get",
+        path: "/balance",
+        summary: "Custody balance per currency",
+        scope: "ledger:read",
+        list: false,
+        body: None,
+        params: &[],
+    },
+    Op {
+        method: "get",
+        path: "/ledger",
+        summary: "List ledger entries, newest first",
+        scope: "ledger:read",
+        list: true,
+        body: None,
+        params: &[
+            "created_from",
+            "created_to",
+            "kind",
+            "reference_kind",
+            "reference_id",
+        ],
+    },
+    Op {
+        method: "get",
         path: "/events",
+
         summary: "Pull the event feed, oldest first",
         scope: "payments:read",
         list: true,
@@ -318,6 +343,10 @@ fn operation(op: &Op) -> Value {
         json!({"$ref": "#/components/schemas/Payment"})
     } else if op.path.ends_with("/refund") || op.path == "/refunds" {
         json!({"$ref": "#/components/schemas/Refund"})
+    } else if op.path == "/balance" {
+        json!({"$ref": "#/components/schemas/Balance"})
+    } else if op.path == "/ledger" {
+        json!({"$ref": "#/components/schemas/LedgerEntry"})
     } else if op.path == "/events" {
         json!({"$ref": "#/components/schemas/Event"})
     } else if op.path == "/rates" {
@@ -407,7 +436,7 @@ pub fn spec() -> Value {
         "paths": Value::Object(paths),
         "x-console": {"POST /console/api/projects/{id}/providers/{pid}/test": {"summary": "Test a provider's credentials without creating a payment", "auth": "console session, project admin", "response": {"$ref": "#/components/schemas/ProviderTestResult"}}},
         "components": {
-            "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer", "description": "Project API key. Keys carry scopes: payments:write, payments:read, refunds:write, saved:write, withdrawals:read, withdrawals:write, admin."}},
+            "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer", "description": "Project API key. Keys carry scopes: payments:write, payments:read, refunds:write, saved:write, withdrawals:read, withdrawals:write, ledger:read, admin."}},
             "schemas": {
                 "Project": {"type": "object", "properties": {
                     "id": {"type": "integer"},
@@ -620,6 +649,21 @@ pub fn spec() -> Value {
                     "idempotency_key": {"type": ["string", "null"]},
                     "provider_id": {"type": ["integer", "null"]},
                     "created": {"type": "string"}, "finished_at": {"type": ["string", "null"]}
+                }},
+                "Balance": {"type": "object", "properties": {"balances": {"type": "array", "items": {"type": "object", "properties": {
+                    "currency": {"type": "string"},
+                    "available": {"type": "integer", "description": "Withdrawable now. Msats for BTC."},
+                    "reserved": {"type": "integer", "description": "Held for payouts in flight."},
+                    "total": {"type": "integer", "description": "available plus reserved."}
+                }}}}},
+                "LedgerEntry": {"type": "object", "description": "One posting line on this project's own accounts. Newest first, cursor paged by entry id.", "properties": {
+                    "id": {"type": "integer"}, "transaction_id": {"type": "integer"},
+                    "account_kind": {"type": "string", "enum": ["tenant_balance", "pending_payout", "refund_reserve"]},
+                    "amount": {"type": "integer", "description": "Signed minor units, msats for BTC."},
+                    "currency": {"type": "string"},
+                    "transaction_kind": {"type": "string", "enum": ["payment_received", "fee", "payout_requested", "payout_completed", "payout_cancelled", "refund", "adjustment"]},
+                    "reference_kind": {"type": ["string", "null"]}, "reference_id": {"type": ["string", "null"]},
+                    "created": {"type": "string"}
                 }},
                 "RefundInput": {"type": "object", "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.", "properties": {"amount": {"type": "integer", "description": "Minor units. Omit for the full remaining amount."}, "destination": {"type": "string"}}}
             }

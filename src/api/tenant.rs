@@ -112,6 +112,8 @@ pub fn router() -> Router<AppState> {
             "/withdrawals/{id}",
             get(super::tenant_withdrawals::get_withdrawal),
         )
+        .route("/balance", get(super::tenant_ledger::get_balance))
+        .route("/ledger", get(super::tenant_ledger::list_ledger))
         .route("/events", get(list_events))
         .route("/saved-methods", get(list_saved).post(import_saved))
         .route("/saved-methods/{id}", delete(delete_saved))
@@ -257,7 +259,10 @@ async fn get_payment(
     Ok(Json(s.service.view(&row).await?))
 }
 
-fn parse_time(q: &HashMap<String, String>, key: &str) -> Result<Option<DateTime<Utc>>, ApiError> {
+pub(super) fn parse_time(
+    q: &HashMap<String, String>,
+    key: &str,
+) -> Result<Option<DateTime<Utc>>, ApiError> {
     match q.get(key) {
         None => Ok(None),
         Some(v) => DateTime::parse_from_rfc3339(v)

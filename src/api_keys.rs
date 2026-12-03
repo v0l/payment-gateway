@@ -6,11 +6,13 @@ pub const SCOPE_REFUNDS_WRITE: &str = "refunds:write";
 pub const SCOPE_SAVED_WRITE: &str = "saved:write";
 pub const SCOPE_WITHDRAWALS_WRITE: &str = "withdrawals:write";
 pub const SCOPE_WITHDRAWALS_READ: &str = "withdrawals:read";
+pub const SCOPE_LEDGER_READ: &str = "ledger:read";
 pub const SCOPE_ADMIN: &str = "admin";
 
-pub const SCOPES: [&str; 7] = [
+pub const SCOPES: [&str; 8] = [
     SCOPE_WITHDRAWALS_WRITE,
     SCOPE_WITHDRAWALS_READ,
+    SCOPE_LEDGER_READ,
     SCOPE_PAYMENTS_WRITE,
     SCOPE_PAYMENTS_READ,
     SCOPE_REFUNDS_WRITE,
