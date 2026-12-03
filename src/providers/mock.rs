@@ -204,6 +204,7 @@ impl Provider for MockProvider {
         headers: &HashMap<String, String>,
         body: &[u8],
     ) -> Result<Vec<ProviderEvent>> {
+        self.check_fail_with()?;
         let sent = headers.get("x-mock-secret").map(String::as_bytes);
         let expected = self.secret();
         let ok =

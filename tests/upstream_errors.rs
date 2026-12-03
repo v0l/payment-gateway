@@ -317,3 +317,26 @@ async fn tenant_b_gets_the_same_body_and_no_log_detail() {
     assert_eq!(cross.status, StatusCode::NOT_FOUND);
     assert_no_markers(&cross.text);
 }
+
+#[tokio::test]
+async fn webhook_parse_failure_returns_a_fixed_body_and_logs_the_cause() {
+    let lines = captured();
+    let h = harness().await;
+    let t = tenant(&h).await;
+    let ln = provider(&h, &t, "lightning", json!({}), None).await;
+    arm(&h, ln).await;
+    let r = send(
+        &h.app,
+        "POST",
+        &format!("/hook/{}/{ln}", t.id),
+        None,
+        &[("x-mock-secret", "mock-secret")],
+        json!({"lookup": "x"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+    assert_eq!(r.json["error"], "invalid webhook");
+    assert_no_markers(&r.text);
+    let logged = lines.lock().unwrap().join("\n");
+    assert!(logged.contains(MARKERS[0]));
+}
