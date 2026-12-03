@@ -78,6 +78,14 @@ const AUDITED: &[(&str, &str)] = &[
     ("POST /console/api/notifications", "NotificationsChanged"),
     ("POST /console/api/login/2fa", "LoginOk"),
     ("POST /console/api/password", "PasswordChanged"),
+    (
+        "DELETE /console/api/account/sessions/{id}",
+        "SessionRevoked",
+    ),
+    (
+        "POST /console/api/account/sessions/revoke-others",
+        "SessionsRevokedOthers",
+    ),
     ("POST /console/api/2fa/activate", "TwoFactorEnabled"),
     ("POST /console/api/2fa/disable", "TwoFactorDisabled"),
     (
