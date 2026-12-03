@@ -108,7 +108,8 @@ pub(super) async fn login(
     }
     s.login_limiter.clear(&ek);
     accounts::touch_login(s.pool(), account.id).await?;
-    let (token, csrf) = accounts::create_session(s.pool(), account.id).await?;
+    let (token, csrf) =
+        accounts::create_session(s.pool(), account.id, &Origin::from_headers(&headers)).await?;
     Event::new(Action::LoginOk, Actor::Account(account.id))
         .target("account", account.id)
         .record(s.pool(), &origin)
@@ -328,7 +329,8 @@ pub(super) async fn signup(
             .record(s.pool(), &origin)
             .await;
     }
-    let (token, csrf) = accounts::create_session(s.pool(), account_id).await?;
+    let (token, csrf) =
+        accounts::create_session(s.pool(), account_id, &Origin::from_headers(&headers)).await?;
     let account = accounts::account_by_id(s.pool(), account_id)
         .await?
         .ok_or_else(ApiError::not_found)?;

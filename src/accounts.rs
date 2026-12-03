@@ -1,3 +1,4 @@
+use crate::audit::Origin;
 use crate::crypto::hash_api_key;
 use anyhow::{Result, anyhow, bail};
 use argon2::password_hash::rand_core::OsRng;
@@ -147,6 +148,7 @@ pub struct SessionRow {
     pub account_id: u64,
     pub csrf: String,
     pub expires: DateTime<Utc>,
+    pub active: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -300,29 +302,42 @@ pub async fn touch_login(pool: &MySqlPool, id: u64) -> Result<()> {
     Ok(())
 }
 
-pub async fn create_session(pool: &MySqlPool, account_id: u64) -> Result<(String, String)> {
+pub async fn create_session(
+    pool: &MySqlPool,
+    account_id: u64,
+    origin: &Origin,
+) -> Result<(String, String)> {
     let token = random_token();
     let csrf = random_token()[..32].to_string();
     let now = Utc::now();
     sqlx::query(
-        "insert into account_session (account_id, token_hash, csrf, created, expires) values (?, ?, ?, ?, ?)",
+        "insert into account_session (account_id, token_hash, csrf, created, expires, last_seen, ip, user_agent) values (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(account_id)
     .bind(hash_api_key(&token))
     .bind(&csrf)
     .bind(now)
     .bind(now + Duration::hours(SESSION_HOURS))
+    .bind(now)
+    .bind(origin.ip.as_deref().map(|v| truncate_chars(v, 45)))
+    .bind(origin.user_agent.as_deref().map(|v| truncate_chars(v, 255)))
     .execute(pool)
     .await?;
+    crate::sessions::enforce_cap(pool, account_id).await?;
     Ok((token, csrf))
+}
+
+fn truncate_chars(v: &str, max: usize) -> String {
+    v.chars().take(max).collect()
 }
 
 pub async fn session_by_token(
     pool: &MySqlPool,
     token: &str,
+    idle_hours: i64,
 ) -> Result<Option<(SessionRow, AccountRow)>> {
     let Some(session): Option<SessionRow> = sqlx::query_as(
-        "select id, account_id, csrf, expires from account_session where token_hash = ?",
+        "select id, account_id, csrf, expires, coalesce(last_seen, created) as active from account_session where token_hash = ?",
     )
     .bind(hash_api_key(token))
     .fetch_optional(pool)
@@ -330,7 +345,9 @@ pub async fn session_by_token(
     else {
         return Ok(None);
     };
-    if session.expires <= Utc::now() {
+    let now = Utc::now();
+    let idle = idle_hours > 0 && session.active <= now - Duration::hours(idle_hours);
+    if session.expires <= now || idle {
         delete_session(pool, session.id).await?;
         return Ok(None);
     }
@@ -340,6 +357,7 @@ pub async fn session_by_token(
     if account.disabled {
         return Ok(None);
     }
+    crate::sessions::touch(pool, session.id).await?;
     Ok(Some((session, account)))
 }
 
@@ -351,13 +369,13 @@ pub async fn delete_session(pool: &MySqlPool, id: u64) -> Result<()> {
     Ok(())
 }
 
-pub async fn delete_other_sessions(pool: &MySqlPool, account_id: u64, keep: u64) -> Result<()> {
-    sqlx::query("delete from account_session where account_id = ? and id <> ?")
+pub async fn delete_other_sessions(pool: &MySqlPool, account_id: u64, keep: u64) -> Result<u64> {
+    let done = sqlx::query("delete from account_session where account_id = ? and id <> ?")
         .bind(account_id)
         .bind(keep)
         .execute(pool)
         .await?;
-    Ok(())
+    Ok(done.rows_affected())
 }
 
 pub struct NewInvite<'a> {

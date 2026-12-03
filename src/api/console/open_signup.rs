@@ -135,7 +135,8 @@ pub(super) async fn complete(
         .details(json!({"name": project_name}))
         .record(s.pool(), &origin)
         .await;
-    let (token, csrf) = accounts::create_session(s.pool(), account_id).await?;
+    let (token, csrf) =
+        accounts::create_session(s.pool(), account_id, &Origin::from_headers(&headers)).await?;
     let account = accounts::account_by_id(s.pool(), account_id)
         .await?
         .ok_or_else(ApiError::not_found)?;

@@ -36,6 +36,7 @@ pub struct AppState {
     pub operator_2fa_grace: bool,
     pub terms_version: Option<String>,
     pub open_signup: bool,
+    pub session_idle_hours: i64,
     pub ops: Arc<ops::Ops>,
 }
 
@@ -60,6 +61,7 @@ impl AppState {
             operator_2fa_grace: true,
             terms_version: None,
             open_signup: false,
+            session_idle_hours: 72,
             ops: Default::default(),
         }
     }
