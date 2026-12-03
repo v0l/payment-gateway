@@ -203,6 +203,7 @@ pub struct PaymentFilter<'a> {
     pub customer_ref: Option<&'a str>,
     pub created_from: Option<DateTime<Utc>>,
     pub created_to: Option<DateTime<Utc>>,
+    pub dispute_status: Option<&'a str>,
     pub after: Option<(DateTime<Utc>, Vec<u8>)>,
 }
 
@@ -228,6 +229,11 @@ pub async fn list_payments_page(
     if f.created_to.is_some() {
         sql.push_str(" and created < ?");
     }
+    match f.dispute_status {
+        Some("any") => sql.push_str(" and dispute_status is not null"),
+        Some(_) => sql.push_str(" and dispute_status = ?"),
+        None => {}
+    }
     if f.after.is_some() {
         sql.push_str(" and (created < ? or (created = ? and id < ?))");
     }
@@ -246,6 +252,9 @@ pub async fn list_payments_page(
         q = q.bind(v);
     }
     if let Some(v) = f.created_to {
+        q = q.bind(v);
+    }
+    if let Some(v) = f.dispute_status.filter(|v| *v != "any") {
         q = q.bind(v);
     }
     if let Some((at, id)) = &f.after {

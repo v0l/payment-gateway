@@ -281,6 +281,17 @@ pub(super) fn parse_time(
     }
 }
 
+fn parse_dispute_status(q: &HashMap<String, String>) -> Result<Option<&str>, ApiError> {
+    match q.get("dispute_status").map(String::as_str) {
+        None => Ok(None),
+        Some(v @ ("open" | "won" | "lost" | "any")) => Ok(Some(v)),
+        Some(_) => Err(
+            ApiError::bad_request("dispute_status must be open, won, lost or any")
+                .with_field("dispute_status"),
+        ),
+    }
+}
+
 fn payment_position(p: &db::PaymentRow) -> String {
     format!("{}:{}", p.created.timestamp(), hex::encode(&p.id))
 }
@@ -310,6 +321,7 @@ async fn find_payments(
         customer_ref: q.get("customer_ref").map(String::as_str),
         created_from: parse_time(&q, "created_from")?,
         created_to: parse_time(&q, "created_to")?,
+        dispute_status: parse_dispute_status(&q)?,
         after: q
             .get("cursor")
             .map(|c| parse_payment_cursor(c))
@@ -458,6 +470,9 @@ async fn refund_payment(
         .replayed_refund(&payment, &input, key.as_deref())
         .await?;
     let mut requested = json!({"amount": input.amount, "attempt_id": input.attempt_id});
+    if input.force {
+        requested["force"] = json!(true);
+    }
     if replayed.is_some() {
         requested["replayed"] = json!(true);
     }

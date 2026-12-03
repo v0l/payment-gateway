@@ -166,7 +166,9 @@ pub(super) async fn refund_payment(
     sess.event(Action::RefundRequested)
         .tenant(id)
         .target("payment", &payment)
-        .details(json!({"amount": input.amount, "attempt_id": input.attempt_id}))
+        .details(
+            json!({"amount": input.amount, "attempt_id": input.attempt_id, "force": input.force}),
+        )
         .record(s.pool(), &origin)
         .await;
     let outcome = s.service.refund(&t, &pid, input, None).await;

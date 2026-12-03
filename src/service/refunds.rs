@@ -64,6 +64,9 @@ impl Service {
         if !matches!(p.status.as_str(), "paid" | "partially_refunded") {
             return Err(Error::Conflict(format!("payment is {}", p.status)));
         }
+        if p.dispute_status.as_deref() == Some("open") && !input.force {
+            return Err(Error::DisputeOpen);
+        }
         let attempts = db::attempts_for_payment(&mut *tx, id).await?;
         let attempt = match input.attempt_id {
             Some(aid) => attempts.iter().find(|a| a.id == aid && a.status == "paid"),

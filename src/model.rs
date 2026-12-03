@@ -86,6 +86,8 @@ pub struct RefundInput {
     pub amount: Option<u64>,
     pub destination: Option<String>,
     pub attempt_id: Option<u64>,
+    #[serde(default)]
+    pub force: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

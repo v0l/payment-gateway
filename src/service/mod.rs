@@ -34,6 +34,7 @@ pub enum Error {
     Invalid(String),
     InvalidField(&'static str, String),
     Conflict(String),
+    DisputeOpen,
     LimitExceeded(crate::limits::LimitHit),
     Upstream(String),
     Internal(anyhow::Error),

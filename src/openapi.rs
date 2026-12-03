@@ -60,6 +60,7 @@ const OPS: &[Op] = &[
             "customer_ref",
             "created_from",
             "created_to",
+            "dispute_status",
         ],
     },
     Op {
@@ -665,7 +666,7 @@ pub fn spec() -> Value {
                     "reference_kind": {"type": ["string", "null"]}, "reference_id": {"type": ["string", "null"]},
                     "created": {"type": "string"}
                 }},
-                "RefundInput": {"type": "object", "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.", "properties": {"amount": {"type": "integer", "description": "Minor units. Omit for the full remaining amount."}, "destination": {"type": "string"}}}
+                "RefundInput": {"type": "object", "description": "Send an optional Idempotency-Key header (1 to 128 characters). The same key with the same amount, destination and attempt returns the stored refund with 200 and does not refund again; different parameters return 409.", "properties": {"amount": {"type": "integer", "description": "Minor units. Omit for the full remaining amount."}, "destination": {"type": "string"}, "force": {"type": "boolean", "default": false, "description": "Refund even though the payment has an open dispute. Without it an open dispute returns 409 with code dispute_open."}}}
             }
         }
     })

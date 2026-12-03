@@ -1022,6 +1022,11 @@
           },
           "destination": {
             "type": "string"
+          },
+          "force": {
+            "default": false,
+            "description": "Refund even though the payment has an open dispute. Without it an open dispute returns 409 with code dispute_open.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -1786,6 +1791,14 @@
           {
             "in": "query",
             "name": "created_to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dispute_status",
             "required": false,
             "schema": {
               "type": "string"

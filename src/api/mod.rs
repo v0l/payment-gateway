@@ -148,6 +148,14 @@ impl From<Error> for ApiError {
             Error::Invalid(m) => Self::new(StatusCode::BAD_REQUEST, m),
             Error::InvalidField(f, m) => Self::new(StatusCode::BAD_REQUEST, m).with_field(f),
             Error::Conflict(m) => Self::new(StatusCode::CONFLICT, m),
+            Error::DisputeOpen => {
+                let mut e = Self::new(
+                    StatusCode::CONFLICT,
+                    "payment has an open dispute, send force: true to refund anyway".into(),
+                );
+                e.extra = json!({"code": "dispute_open"}).as_object().cloned();
+                e
+            }
             Error::LimitExceeded(l) => {
                 let mut e = Self::new(StatusCode::FORBIDDEN, l.message());
                 e.extra = json!({
