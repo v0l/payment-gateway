@@ -53,12 +53,12 @@
     ]
   },
   "receipt.html": {
-    "file": "assets/receipt-DEwRr9-0.js",
+    "file": "assets/receipt-J0gux6oX.js",
     "name": "receipt",
     "src": "receipt.html",
     "isEntry": true,
     "css": [
-      "assets/receipt-yfw1A-P2.css",
+      "assets/receipt-Dy4sp0Kg.css",
       "assets/tokens-BoNFgtfW.css"
     ]
   },

@@ -25,6 +25,7 @@ tfoot td { border-bottom: 0; }
 tr.total td { font-weight: 600; font-size: var(--fs-lg); border-top: 2px solid var(--text); border-bottom: 0; }
 .sub { display: block; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .actions { margin-top: var(--space-5); }
+.refunds h2 { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-lg); line-height: 1.2; font-weight: 600; }
 button { font: inherit; font-weight: 600; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--card); color: var(--text); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (max-width: 480px) {

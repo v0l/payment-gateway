@@ -40,7 +40,7 @@ Overpayment is accepted and recorded. On-chain underpayment stays pending until 
 
 ## Receipts
 
-A paid payment has a public receipt at `/receipt/{payment_id}`, linked from the payment's `receipt_url`. See the [hosted quickstart](/guide/quickstart-hosted).
+A paid payment has a public receipt at `/receipt/{payment_id}`, linked from the payment's `receipt_url`. After a refund the same page is headed "Receipt, refunded" or "Receipt, partly refunded" and lists each completed refund with its date, method and amount, then the total refunded and the net paid. Failed refunds are not shown. See the [hosted quickstart](/guide/quickstart-hosted).
 
 ## Scopes
 

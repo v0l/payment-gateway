@@ -96,10 +96,54 @@ async fn receipt_page(
         .iter()
         .find(|a| a.status == "paid")
         .map(|a| method_name(&a.method).to_string());
-    let html = render(&p, &tenant, method.as_deref());
+    let refunds = db::refunds_for_payment(s.pool(), &p.pid())
+        .await?
+        .into_iter()
+        .filter(|r| r.status == "completed")
+        .map(|r| ReceiptRefund {
+            date: r.created,
+            amount: r.amount,
+            method: attempts
+                .iter()
+                .find(|a| a.id == r.attempt_id)
+                .map(|a| method_name(&a.method).to_string()),
+        })
+        .collect::<Vec<_>>();
+    let html = render(&p, &tenant, method.as_deref(), &refunds);
     let mut headers = page_headers("'none'");
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok((headers, html).into_response())
+}
+
+pub struct ReceiptRefund {
+    pub date: chrono::DateTime<chrono::Utc>,
+    pub amount: u64,
+    pub method: Option<String>,
+}
+
+fn refunds_block(refunds: &[ReceiptRefund], paid: u64, currency: &str) -> String {
+    if refunds.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "<section class=\"refunds\"><h2>Refunds</h2><div class=\"scroll\"><table><thead><tr><th>Date</th><th>Method</th><th class=\"num\">Amount</th></tr></thead><tbody>",
+    );
+    let mut total = 0u64;
+    for r in refunds {
+        total += r.amount;
+        out.push_str(&format!(
+            "<tr><td>{}</td><td>{}</td><td class=\"num money\">-{}</td></tr>",
+            esc(&r.date.format("%Y-%m-%d %H:%M UTC").to_string()),
+            esc(r.method.as_deref().unwrap_or("")),
+            esc(&money(r.amount, currency))
+        ));
+    }
+    out.push_str(&format!(
+        "</tbody><tfoot><tr><td colspan=\"2\" class=\"num\">Total refunded</td><td class=\"num money\">-{}</td></tr></tfoot></table></div><table><tbody><tr class=\"total\"><td>Net paid</td><td class=\"num money\">{}</td></tr></tbody></table></section>",
+        esc(&money(total, currency)),
+        esc(&money(paid.saturating_sub(total), currency))
+    ));
+    out
 }
 
 fn row(label: &str, value: &str) -> String {
@@ -163,7 +207,12 @@ fn lines_table(b: &Breakdown, currency: &str) -> String {
     out
 }
 
-pub fn render(p: &PaymentRow, tenant: &Tenant, method: Option<&str>) -> String {
+pub fn render(
+    p: &PaymentRow,
+    tenant: &Tenant,
+    method: Option<&str>,
+    refunds: &[ReceiptRefund],
+) -> String {
     let currency = &p.currency;
     let seller = tenant
         .legal_name
@@ -228,6 +277,12 @@ pub fn render(p: &PaymentRow, tenant: &Tenant, method: Option<&str>) -> String {
         }
     };
 
+    let body = format!("{}{}", body, refunds_block(refunds, p.amount, currency));
+    let heading = match p.status.as_str() {
+        "refunded" => "Receipt, refunded",
+        "partially_refunded" => "Receipt, partly refunded",
+        _ => "Receipt",
+    };
     let assets = crate::web::entry("receipt");
     let head_links: String = assets
         .styles
@@ -235,9 +290,10 @@ pub fn render(p: &PaymentRow, tenant: &Tenant, method: Option<&str>) -> String {
         .map(|c| format!("<link rel=\"stylesheet\" href=\"{c}\">"))
         .collect();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Receipt {}</title>{}</head><body><main><div class=\"receipt\"><header><div><h1>Receipt</h1></div><div>{}</div></header><dl class=\"meta\">{}</dl>{}<div class=\"actions\"><button type=\"button\" id=\"print\">Print</button></div></div></main><script type=\"module\" src=\"{}\"></script></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Receipt {}</title>{}</head><body><main><div class=\"receipt\"><header><div><h1>{}</h1></div><div>{}</div></header><dl class=\"meta\">{}</dl>{}<div class=\"actions\"><button type=\"button\" id=\"print\">Print</button></div></div></main><script type=\"module\" src=\"{}\"></script></body></html>",
         esc(&p.reference),
         head_links,
+        heading,
         seller_html,
         meta,
         body,
