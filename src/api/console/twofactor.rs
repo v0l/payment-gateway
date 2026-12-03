@@ -74,7 +74,8 @@ pub(super) async fn login_second_step(
         .record(s.pool(), &origin)
         .await;
     accounts::touch_login(s.pool(), account.id).await?;
-    let (token, csrf) = accounts::create_session(s.pool(), account.id).await?;
+    let (token, csrf) =
+        accounts::create_session(s.pool(), account.id, &Origin::from_headers(&headers)).await?;
     let projects = accounts::projects_for_account(s.pool(), &account).await?;
     let terms_required = terms_required_for(&s, account.id).await?;
     Ok(session_response(
@@ -134,6 +135,7 @@ pub(super) async fn two_factor_activate(
     match twofactor::activate(s.pool(), &s.service.sealer, sess.account.id, &b.code).await? {
         Some(codes) => {
             s.login_limiter.clear(&key);
+            accounts::delete_other_sessions(s.pool(), sess.account.id, sess.session.id).await?;
             sess.event(Action::TwoFactorEnabled)
                 .target("account", sess.account.id)
                 .record(s.pool(), &Origin::from_headers(&headers))
@@ -196,6 +198,7 @@ pub(super) async fn two_factor_disable(
 ) -> ApiResult<Value> {
     confirm_password_and_code(&s, &sess, &b).await?;
     twofactor::disable(s.pool(), sess.account.id).await?;
+    accounts::delete_other_sessions(s.pool(), sess.account.id, sess.session.id).await?;
     sess.event(Action::TwoFactorDisabled)
         .target("account", sess.account.id)
         .record(s.pool(), &Origin::from_headers(&headers))
@@ -211,6 +214,7 @@ pub(super) async fn two_factor_recovery_codes(
 ) -> ApiResult<Value> {
     confirm_password_and_code(&s, &sess, &b).await?;
     let codes = twofactor::replace_recovery_codes(s.pool(), sess.account.id).await?;
+    accounts::delete_other_sessions(s.pool(), sess.account.id, sess.session.id).await?;
     sess.event(Action::TwoFactorRecoveryRegenerated)
         .target("account", sess.account.id)
         .record(s.pool(), &Origin::from_headers(&headers))
