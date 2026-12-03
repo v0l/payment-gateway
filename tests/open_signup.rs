@@ -476,3 +476,101 @@ async fn operator_account_list_shows_verified_and_source() {
         .unwrap();
     assert_eq!(op_row["source"], "invite");
 }
+
+#[tokio::test]
+async fn signup_token_is_stored_hashed_and_the_plain_token_is_nowhere_in_the_row() {
+    let h = harness_with_mail().await;
+    let app = open_app(&h);
+    let token = mailed_token(&h, &app, "hashed@example.com", "198.51.100.80").await;
+    assert_eq!(token.len(), 64);
+    let stored: String =
+        sqlx::query_scalar("select token_hash from signup_request where email = ?")
+            .bind("hashed@example.com")
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    assert_ne!(stored, token);
+    assert_eq!(stored, payment_gateway::crypto::hash_api_key(&token));
+    let leaks: i64 = sqlx::query_scalar(
+        "select count(*) from signup_request where token_hash = ? or email = ? or concat_ws(' ', id, email, token_hash, created, expires, used_at) like ?",
+    )
+    .bind(&token)
+    .bind(&token)
+    .bind(format!("%{token}%"))
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(leaks, 0);
+}
+
+fn median(mut v: Vec<std::time::Duration>) -> std::time::Duration {
+    v.sort();
+    v[v.len() / 2]
+}
+
+#[tokio::test]
+async fn known_and_unknown_requests_answer_in_the_same_time_class() {
+    let h = harness_with_mail().await;
+    let big = Rule::new(1_000_000, 1_000_000.0);
+    let app = limited_app(
+        &h,
+        RateConfig {
+            signup_ip: big,
+            reset_email: big,
+            ..Default::default()
+        },
+    );
+    let hash = accounts::hash_password(PW).unwrap();
+    accounts::insert_account(&h.pool, "taken@example.com", &hash, false)
+        .await
+        .unwrap();
+    let mut known = vec![];
+    let mut unknown = vec![];
+    for i in 0..20 {
+        let t = std::time::Instant::now();
+        let a = request_link(&app, "taken@example.com", "198.51.100.90").await;
+        known.push(t.elapsed());
+        let t = std::time::Instant::now();
+        let b = request_link(&app, &format!("free{i}@example.com"), "198.51.100.91").await;
+        unknown.push(t.elapsed());
+        assert_eq!(a.status, b.status);
+        assert_eq!(a.text, b.text);
+    }
+    let (k, u) = (median(known), median(unknown));
+    println!("median known {k:?} unknown {u:?}");
+    let (lo, hi) = if k < u { (k, u) } else { (u, k) };
+    assert!(
+        hi - lo < std::time::Duration::from_millis(20),
+        "{k:?} vs {u:?}"
+    );
+    h.mailer.wait_for(20).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(h.mailer.sent().iter().all(|m| m.to != "taken@example.com"));
+    assert_eq!(h.mailer.sent().len(), 20);
+}
+
+#[tokio::test]
+async fn used_expired_and_unknown_tokens_get_the_same_refusal() {
+    let h = harness_with_mail().await;
+    let app = open_app(&h);
+    let expired = mailed_token(&h, &app, "gone@example.com", "198.51.100.81").await;
+    sqlx::query("update signup_request set expires = ? where email = ?")
+        .bind(chrono::Utc::now() - chrono::Duration::minutes(1))
+        .bind("gone@example.com")
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let used = mailed_token(&h, &app, "spent@example.com", "198.51.100.82").await;
+    assert_eq!(
+        complete(&app, &used, json!({})).await.status,
+        StatusCode::OK
+    );
+    let refused_expired = complete(&app, &expired, json!({})).await;
+    let refused_used = complete(&app, &used, json!({})).await;
+    let refused_unknown = complete(&app, &"cd".repeat(32), json!({})).await;
+    assert_eq!(refused_expired.status, StatusCode::NOT_FOUND);
+    assert_eq!(refused_expired.status, refused_used.status);
+    assert_eq!(refused_expired.status, refused_unknown.status);
+    assert_eq!(refused_expired.text, refused_used.text);
+    assert_eq!(refused_expired.text, refused_unknown.text);
+}
