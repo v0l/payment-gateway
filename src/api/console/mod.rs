@@ -44,6 +44,7 @@ mod providers;
 mod providers_xpub;
 mod recovery;
 mod session;
+mod sessions;
 mod shared;
 mod team;
 mod treasury;
@@ -78,6 +79,7 @@ use providers::*;
 use providers_xpub::*;
 use recovery::*;
 use session::*;
+use sessions::*;
 use shared::*;
 use team::*;
 use treasury::*;
@@ -103,6 +105,12 @@ pub fn router() -> Router<AppState> {
         .route("/terms/accept", post(accept_terms))
         .route("/login/2fa", post(login_second_step))
         .route("/password", post(change_password))
+        .route("/account/sessions", get(list_sessions))
+        .route(
+            "/account/sessions/revoke-others",
+            post(revoke_other_sessions),
+        )
+        .route("/account/sessions/{id}", delete(revoke_session))
         .route("/2fa", get(two_factor_status))
         .route("/2fa/setup", post(two_factor_setup))
         .route("/2fa/activate", post(two_factor_activate))
@@ -367,9 +375,10 @@ impl FromRequestParts<AppState> for Session {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let token = cookie_value(&parts.headers, COOKIE).ok_or_else(ApiError::unauthorized)?;
-        let (session, account) = accounts::session_by_token(state.pool(), token)
-            .await?
-            .ok_or_else(ApiError::unauthorized)?;
+        let (session, account) =
+            accounts::session_by_token(state.pool(), token, state.session_idle_hours)
+                .await?
+                .ok_or_else(ApiError::unauthorized)?;
         if parts.method != Method::GET && parts.method != Method::HEAD {
             let sent = parts
                 .headers

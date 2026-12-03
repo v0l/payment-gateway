@@ -17,6 +17,8 @@ GATEWAY_PUBLIC_URL=https://pay.example.com
 cargo run --release
 ```
 
+Console sessions last 14 days, are capped at 10 per account (a new sign in beyond that removes the oldest), and are signed out after `GATEWAY_SESSION_IDLE_HOURS` hours without use (default 72, `0` turns the idle limit off). Users see and revoke their devices under Account, Signed in devices.
+
 ## Test
 
 ```

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { api, errText, getSession, setSession, useLoad, type Me } from './api';
 import { confirmDialog } from './dialogs';
 import { OperatorPage } from './shell';
+import { SessionsCard } from './sessions';
 import { Check, Msg, Section, TextField, useNote } from './ui';
 
 function RecoveryList(props: { codes: string[] }) {
@@ -236,6 +237,7 @@ export function Account() {
         </>
       ) : null}
       <Section title="Two factor authentication"><TwoFactorCard /></Section>
+      <Section title="Signed in devices"><SessionsCard /></Section>
     </OperatorPage>
   );
 }

@@ -111,6 +111,8 @@ pub enum Action {
     PayoutDestinationVerified,
     TermsAccepted,
     OpsRunRecorded,
+    SessionRevoked,
+    SessionsRevokedOthers,
 }
 
 impl Action {
@@ -221,6 +223,8 @@ impl Action {
             Self::PlatformAccountSet => "platform.account_set",
             Self::TermsAccepted => "terms.accepted",
             Self::OpsRunRecorded => "ops_run.recorded",
+            Self::SessionRevoked => "session.revoked",
+            Self::SessionsRevokedOthers => "session.revoked_others",
         }
     }
 }

@@ -15,6 +15,7 @@ pub struct Config {
     pub operator_2fa_grace: bool,
     pub terms_version: Option<String>,
     pub open_signup: bool,
+    pub session_idle_hours: i64,
     pub log_level: String,
     pub log_json: bool,
     pub body_limit: usize,
@@ -261,6 +262,7 @@ impl Config {
             env.fail("GATEWAY_TERMS_VERSION must be at most 64 characters".into());
         }
         let open_signup = env.flag("GATEWAY_OPEN_SIGNUP");
+        let session_idle_hours = env.number("GATEWAY_SESSION_IDLE_HOURS", 72i64, 0, 24 * 365);
         if open_signup && env.optional("SMTP_URL").is_none() {
             env.fail(
                 "GATEWAY_OPEN_SIGNUP needs SMTP_URL and MAIL_FROM so signup links can be mailed"
@@ -328,6 +330,7 @@ impl Config {
             operator_2fa_grace,
             terms_version,
             open_signup,
+            session_idle_hours,
             log_level,
             log_json,
             body_limit,

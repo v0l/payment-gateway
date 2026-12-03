@@ -230,6 +230,7 @@ async fn serve() -> Result<()> {
     state.operator_2fa_grace = config.operator_2fa_grace;
     state.terms_version = config.terms_version.clone();
     state.open_signup = config.open_signup;
+    state.session_idle_hours = config.session_idle_hours;
     let shutdown_state = state.ops.clone();
 
     let leader = tokio::spawn(worker::lead(
