@@ -127,10 +127,18 @@ pub async fn observe(State(s): State<AppState>, req: Request, next: Next) -> Res
                 elapsed.as_secs_f64(),
             );
             if route != "/health" && route != "/ready" && route != "/metrics" {
-                log::info!(
-                    "request {method} {route} status={status} ms={}",
-                    elapsed.as_millis()
-                );
+                let quiet = route.starts_with("/console/api/login")
+                    && response.status().is_client_error()
+                    && matches!(
+                        s.rate_limits.login_request_log.hit("login requests"),
+                        crate::hashgate::Flood::Suppressed
+                    );
+                if !quiet {
+                    log::info!(
+                        "request {method} {route} status={status} ms={}",
+                        elapsed.as_millis()
+                    );
+                }
             }
             response
         })

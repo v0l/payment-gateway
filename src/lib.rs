@@ -10,6 +10,7 @@ pub mod branding;
 pub mod config;
 pub mod crypto;
 pub mod db;
+pub mod hashgate;
 pub mod invoice;
 pub mod lease;
 pub mod ledger;

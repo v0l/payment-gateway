@@ -1,8 +1,10 @@
 use crate::config::Env;
+use crate::hashgate::{self, FloodLog, HashGate};
 use crate::metrics::Metrics;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use tokio::sync::Semaphore;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rule {
@@ -73,6 +75,11 @@ pub struct RateLimits {
     pub signup_request_ip: TokenBuckets,
     pub signup_request_email: TokenBuckets,
     pub login_ip: TokenBuckets,
+    pub login_global: TokenBuckets,
+    pub hash_gate: HashGate,
+    pub console_inflight: Arc<Semaphore>,
+    pub login_failed_log: FloodLog,
+    pub login_request_log: FloodLog,
     pub hook_ip: TokenBuckets,
     pub reset_ip: TokenBuckets,
     pub reset_email: TokenBuckets,
@@ -89,6 +96,9 @@ pub struct RateConfig {
     pub pay_attempt_ip: Rule,
     pub signup_ip: Rule,
     pub login_ip: Rule,
+    pub login_global: Rule,
+    pub hash_concurrency: usize,
+    pub console_inflight: usize,
     pub hook_ip: Rule,
     pub reset_ip: Rule,
     pub reset_email: Rule,
@@ -146,6 +156,9 @@ impl RateConfig {
             pay_attempt_ip: rule_from_env(env, "RATE_PAY_ATTEMPT_IP", d.pay_attempt_ip),
             signup_ip: rule_from_env(env, "RATE_SIGNUP_IP", d.signup_ip),
             login_ip: rule_from_env(env, "RATE_LOGIN_IP", d.login_ip),
+            login_global: rule_from_env(env, "RATE_LOGIN_GLOBAL", d.login_global),
+            hash_concurrency: env.number("RATE_HASH_CONCURRENCY", d.hash_concurrency, 1, 256),
+            console_inflight: env.number("RATE_CONSOLE_INFLIGHT", d.console_inflight, 1, 100_000),
             hook_ip: rule_from_env(env, "RATE_HOOK_IP", d.hook_ip),
             reset_ip: rule_from_env(env, "RATE_RESET_IP", d.reset_ip),
             reset_email: rule_from_env(env, "RATE_RESET_EMAIL", d.reset_email),
@@ -164,6 +177,8 @@ impl RateConfig {
 
 impl Default for RateConfig {
     fn default() -> Self {
+        let hash_concurrency = hashgate::default_concurrency();
+        let login_refill = hashgate::default_login_refill_per_sec(hash_concurrency);
         Self {
             api_key: Rule::new(200, 50.0),
             api_ip: Rule::new(400, 100.0),
@@ -171,6 +186,9 @@ impl Default for RateConfig {
             pay_attempt_ip: Rule::new(10, 0.2),
             signup_ip: Rule::new(5, 5.0 / 3600.0),
             login_ip: Rule::new(20, 20.0 / 60.0),
+            login_global: Rule::new(login_refill.ceil() as u32, login_refill),
+            hash_concurrency,
+            console_inflight: 64,
             hook_ip: Rule::new(300, 50.0),
             reset_ip: Rule::new(5, 5.0 / 900.0),
             reset_email: Rule::new(5, 5.0 / 900.0),
@@ -193,6 +211,11 @@ impl RateLimits {
             signup_request_ip: TokenBuckets::new(c.signup_ip),
             signup_request_email: TokenBuckets::new(c.reset_email),
             login_ip: TokenBuckets::new(c.login_ip),
+            login_global: TokenBuckets::new(c.login_global),
+            hash_gate: HashGate::new(c.hash_concurrency),
+            console_inflight: Arc::new(Semaphore::new(c.console_inflight)),
+            login_failed_log: FloodLog::new(30, Duration::from_secs(60)),
+            login_request_log: FloodLog::new(30, Duration::from_secs(60)),
             hook_ip: TokenBuckets::new(c.hook_ip),
             reset_ip: TokenBuckets::new(c.reset_ip),
             reset_email: TokenBuckets::new(c.reset_email),
@@ -220,7 +243,10 @@ impl RateLimits {
         match path {
             "/console/api/signup" => self.signup_ip.check(ip),
             "/console/api/signup/request" => self.signup_request_ip.check(ip),
-            "/console/api/login" | "/console/api/login/2fa" => self.login_ip.check(ip),
+            "/console/api/login" | "/console/api/login/2fa" => {
+                self.login_ip.check(ip)?;
+                self.login_global.check("global")
+            }
             "/console/api/reset" => self.reset_ip.check(ip),
             "/console/api/reset/confirm" | "/console/api/email/confirm" => {
                 self.token_confirm_ip.check(ip)

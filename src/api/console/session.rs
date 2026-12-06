@@ -68,9 +68,12 @@ pub(super) fn session_response(
 pub(super) async fn login(
     State(s): State<AppState>,
     headers: HeaderMap,
-    Json(c): Json<Credentials>,
+    body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
-    let email = accounts::normalize_email(&c.email).unwrap_or_default();
+    let c: Credentials = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::bad_request("email and password are required"))?;
+    let email = accounts::normalize_email(&c.email)
+        .ok_or_else(|| ApiError::bad_request("enter a valid email address").with_field("email"))?;
     let ip = format!("ip:{}", client_ip(&headers));
     let ek = format!("email:{email}");
     if s.login_limiter.blocked(&ek) || s.login_limiter.blocked(&ip) {
@@ -79,26 +82,38 @@ pub(super) async fn login(
             "too many attempts, try again later".into(),
         ));
     }
+    let gate = &s.rate_limits.hash_gate;
+    let permit = gate.try_acquire().map_err(ApiError::rate_limited)?;
     let origin = Origin::from_headers(&headers);
     let account = accounts::account_by_email(s.pool(), &email).await?;
     let ok = match &account {
-        Some(a) if !a.disabled => accounts::verify_password(&a.password_hash, &c.password),
+        Some(a) if !a.disabled => {
+            gate.verify(&permit, a.password_hash.clone(), c.password.clone())
+                .await
+        }
         _ => {
-            accounts::burn_password_check(&c.password);
+            gate.burn(&permit, c.password.clone()).await;
             false
         }
     };
+    drop(permit);
     if !ok {
         s.login_limiter.failure(&ek);
         s.login_limiter.failure(&ip);
+        s.service.metrics.inc("gateway_login_failed_total", &[]);
         let actor = account
             .as_ref()
             .map(|a| Actor::Account(a.id))
             .unwrap_or(Actor::System);
-        Event::new(Action::LoginFailed, actor)
-            .target("email", &email)
-            .record(s.pool(), &origin)
-            .await;
+        if matches!(
+            s.rate_limits.login_failed_log.hit("login.failed"),
+            crate::hashgate::Flood::Log
+        ) {
+            Event::new(Action::LoginFailed, actor)
+                .target("email", &email)
+                .record(s.pool(), &origin)
+                .await;
+        }
         return Err(ApiError::unauthorized_with("wrong email or password"));
     }
     let account = account.unwrap();

@@ -317,6 +317,21 @@ async fn rate_limit(
     next: axum::middleware::Next,
 ) -> Response {
     let ip = client_ip(req.headers());
+    let _inflight = if req.uri().path().starts_with("/console/api/") {
+        match s.rate_limits.console_inflight.clone().try_acquire_owned() {
+            Ok(p) => Some(p),
+            Err(_) => {
+                let mut e = ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "busy, try again shortly".into(),
+                );
+                e.retry_after = Some(1);
+                return e.into_response();
+            }
+        }
+    } else {
+        None
+    };
     if let Err(secs) = admin_failure_check(&s, req.uri().path(), req.headers(), &ip) {
         return ApiError::rate_limited(secs).into_response();
     }
